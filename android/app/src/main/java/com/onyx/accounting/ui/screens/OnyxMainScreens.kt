@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -249,7 +251,7 @@ fun OnyxMainShell(
                         Icon(Icons.Default.Sync, contentDescription = "همگام‌سازی", tint = OnyxColors.Gold)
                     }
                     IconButton(onClick = { prefs.clearSession(); onLogout() }) {
-                        Icon(Icons.Default.Logout, contentDescription = "خروج", tint = OnyxColors.Danger)
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "خروج", tint = OnyxColors.Danger)
                     }
                 }
             }
@@ -259,7 +261,7 @@ fun OnyxMainShell(
                 val tabs = listOf(
                     Triple(0, "داشبورد", Icons.Default.Dashboard),
                     Triple(1, "انبار", Icons.Default.Inventory2),
-                    Triple(2, "فاکتور", Icons.Default.ReceiptLong),
+                    Triple(2, "فاکتور", Icons.AutoMirrored.Filled.ReceiptLong),
                     Triple(3, "درباره", Icons.Default.Info)
                 )
                 tabs.forEach { (idx, label, icon) ->
