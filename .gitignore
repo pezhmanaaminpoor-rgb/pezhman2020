@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Secrets & keys
+.env
+*.pem
+*.key
+backend/app/backups/*.enc
+backend/app/static/uploads/*
+!backend/app/static/uploads/.gitkeep
+!backend/app/backups/.gitkeep
+
+# Node / Web
+node_modules/
+web/dist/
+web/.vite/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
+*.apk
+*.aab
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+*.log
