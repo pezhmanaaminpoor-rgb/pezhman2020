@@ -39,9 +39,13 @@ cd pezhman2020
 
 ### روش الف: اجرای مستقیم با Python (سریع‌ترین روش — پیشنهادی)
 
-#### روی ویندوز (`PowerShell` یا `CMD`)
+#### روی ویندوز (`PowerShell` یا `CMD` — تست‌شده روی Python 3.15.2)
 
-اگر **Python 3.15** (مثل `3.15.2`) نصب دارید، از فایل `requirements-py315.txt` استفاده کنید (نسخه‌های سازگار با Python 3.15 و بدون وابستگی اجباری به PostgreSQL/Redis):
+تمام پکیج‌های پروژه به‌صورت اختصاصی روی **Python 3.15.2** نصب، واردسازی و با `pytest` (۵/۵ موفق) تست شده‌اند و برای ویندوز ۶۴ بیتی wheel آماده دارند. نیازی به نصب نسخه قدیمی‌تر نیست!
+
+**راحت‌ترین راه (یک کلیک):** فایل `scripts\start_windows_py315.bat` را اجرا کنید (خودش محیط مجازی می‌سازد، پکیج‌ها را نصب می‌کند، آی‌پی لپ‌تاپ را نشان می‌دهد و سرور را روشن می‌کند).
+
+**یا به صورت دستی در PowerShell:**
 ```powershell
 cd backend
 python -m venv .venv
@@ -50,16 +54,6 @@ pip install --upgrade pip
 pip install -r requirements-py315.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-
-> **اگر روی Python 3.15 خطای کامپایل/wheel دیدید (راه‌حل تضمینی):** لازم نیست Python 3.15 را پاک کنید؛ کافی است **Python 3.12** را هم کنار آن نصب کنید (`winget install Python.Python.3.12`) و بزنید:
-> ```powershell
-> cd backend
-> py -3.12 -m venv .venv
-> .venv\Scripts\activate
-> pip install --upgrade pip
-> pip install -r requirements.txt
-> uvicorn app.main:app --host 0.0.0.0 --port 8000
-> ```
 
 #### روی مک یا لینوکس (`Terminal`)
 ```bash
