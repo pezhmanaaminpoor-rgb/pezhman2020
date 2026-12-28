@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>راهنمای جامع صفر تا صد ONYX — نصب، راه‌اندازی و اتصال لپ‌تاپ به اندروید</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080808;
+      --surface: #131313;
+      --surface-2: #191815;
+      --gold: #d4af52;
+      --light-gold: #f5d98a;
+      --dark-gold: #967126;
+      --text: #ffffff;
+      --muted: #b8b8b8;
+      --dim: #848076;
+      --border: rgba(212, 175, 82, 0.22);
+      --border-strong: rgba(212, 175, 82, 0.5);
+      --success: #38b87c;
+      --danger: #e05252;
+      --warn: #e5a93c;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Vazirmatn', Tahoma, system-ui, sans-serif;
+      line-height: 1.85;
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 1.5rem 1.2rem 4rem;
+    }
+    header.hero {
+      background: linear-gradient(155deg, #1b1811 0%, #0d0d0d 75%);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 2rem 1.6rem;
+      margin-bottom: 1.4rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    }
+    .brand {
+      font-family: 'Cinzel', Georgia, serif;
+      letter-spacing: 0.26em;
+      color: var(--light-gold);
+      font-size: 2rem;
+      margin: 0;
+    }
+    .sub {
+      font-family: 'Cinzel', Georgia, serif;
+      letter-spacing: 0.24em;
+      color: var(--gold);
+      font-size: 0.78rem;
+      margin-bottom: 0.9rem;
+    }
+    header.hero h1 {
+      margin: 0.4rem 0 0.6rem;
+      font-size: clamp(1.3rem, 3vw, 1.85rem);
+      color: var(--text);
+    }
+    .meta-pills {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.28rem 0.75rem;
+      border-radius: 99px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(212, 175, 82, 0.14);
+      border: 1px solid var(--border-strong);
+      color: var(--light-gold);
+    }
+    .pill.ok {
+      background: rgba(56, 184, 124, 0.14);
+      border-color: rgba(56, 184, 124, 0.45);
+      color: #69e0a6;
+    }
+    nav.toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.2rem;
+      margin-bottom: 1.5rem;
+    }
+    nav.toc strong { color: var(--light-gold); display: block; margin-bottom: 0.45rem; }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.3rem 1rem;
+      font-size: 0.88rem;
+    }
+    .toc-grid a { color: var(--muted); text-decoration: none; }
+    .toc-grid a:hover { color: var(--light-gold); }
+    .progress-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1.1rem;
+      margin-bottom: 1.4rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      font-size: 0.88rem;
+    }
+    .progress-track {
+      flex: 1;
+      min-width: 180px;
+      height: 10px;
+      background: #0a0a0a;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--dark-gold), var(--light-gold));
+      transition: width 0.25s ease;
+    }
+    section.step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.35rem 1.4rem;
+      margin-bottom: 1.2rem;
+    }
+    section.step h2 {
+      margin: 0 0 0.8rem;
+      font-size: 1.18rem;
+      color: var(--light-gold);
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      border-bottom: 1px solid rgba(212, 175, 82, 0.14);
+      padding-bottom: 0.55rem;
+    }
+    section.step h3 {
+      margin: 1rem 0 0.4rem;
+      font-size: 0.98rem;
+      color: var(--gold);
+    }
+    .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--light-gold), var(--dark-gold));
+      color: #080808;
+      font-weight: 800;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.6rem 0.85rem;
+      margin: 0.55rem 0;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .check-row input {
+      margin-top: 0.35rem;
+      accent-color: var(--gold);
+      width: 17px;
+      height: 17px;
+      cursor: pointer;
+    }
+    .code-box {
+      position: relative;
+      background: #0a0a0a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 0.65rem 0;
+      overflow: hidden;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.35rem 0.75rem;
+      background: #171510;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.74rem;
+      color: var(--dim);
+      direction: ltr;
+    }
+    .copy-btn {
+      background: rgba(212, 175, 82, 0.16);
+      border: 1px solid var(--border-strong);
+      color: var(--light-gold);
+      font-family: inherit;
+      font-size: 0.74rem;
+      padding: 0.18rem 0.65rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: var(--gold); color: #080808; }
+    pre {
+      margin: 0;
+      padding: 0.85rem 0.95rem;
+      overflow-x: auto;
+      direction: ltr;
+      text-align: left;
+      font-family: 'Cascadia Code', 'Consolas', monospace;
+      font-size: 0.86rem;
+      line-height: 1.6;
+      color: #f4e6be;
+    }
+    code.inline {
+      direction: ltr;
+      display: inline-block;
+      background: rgba(212, 175, 82, 0.1);
+      color: var(--light-gold);
+      padding: 0.05rem 0.42rem;
+      border-radius: 5px;
+      font-family: 'Consolas', monospace;
+      font-size: 0.86em;
+    }
+    .alert {
+      border-radius: 10px;
+      padding: 0.78rem 1rem;
+      margin: 0.75rem 0;
+      font-size: 0.9rem;
+    }
+    .alert.warn {
+      background: rgba(229, 169, 60, 0.1);
+      border: 1px solid rgba(229, 169, 60, 0.4);
+      color: #f7d68d;
+    }
+    .alert.ok {
+      background: rgba(56, 184, 124, 0.1);
+      border: 1px solid rgba(56, 184, 124, 0.38);
+      color: #82e6b6;
+    }
+    .alert.danger {
+      background: rgba(224, 82, 82, 0.12);
+      border: 1px solid rgba(224, 82, 82, 0.42);
+      color: #f6a0a0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.65rem;
+      font-size: 0.86rem;
+      border: 1px solid var(--border);
+    }
+    th, td {
+      padding: 0.62rem 0.75rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      text-align: right;
+      vertical-align: top;
+    }
+    th {
+      background: #1a1812;
+      color: var(--light-gold);
+      font-weight: 700;
+    }
+    a.link { color: var(--light-gold); text-decoration: underline; word-break: break-all; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
+    .btn-dl {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.52rem 1rem;
+      border-radius: 9px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.86rem;
+      background: linear-gradient(135deg, var(--light-gold), var(--gold));
+      color: #080808;
+    }
+    .btn-dl.ghost {
+      background: transparent;
+      color: var(--light-gold);
+      border: 1px solid var(--border-strong);
+    }
+    footer {
+      text-align: center;
+      margin-top: 2rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid var(--border);
+      color: var(--dim);
+      font-size: 0.84rem;
+    }
+    @media print {
+      body { background: #fff; color: #111; }
+      section.step, header.hero, nav.toc { border-color: #bbb; background: #fff; box-shadow: none; }
+      .copy-btn, .progress-bar { display: none; }
+      pre { background: #f3f3f3; color: #111; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="brand">ONYX</div>
+    <div class="sub">OMID GOLD &amp; JEWELRY</div>
+    <h1>راهنمای بسیار کامل صفر تا صد نصب، راه‌اندازی و اتصال لپ‌تاپ به اپلیکیشن اندروید</h1>
+    <div class="meta-pills">
+      <span class="pill ok">✓ تست‌شده روی Python 3.15.2 (5/5 Passed)</span>
+      <span class="pill">Windows 10 / 11 + macOS / Linux</span>
+      <span class="pill">نسخه 1.0.0</span>
+      <span class="pill">کامیت: 6e57266</span>
+    </div>
+    <div class="btn-row" style="justify-content:center;">
+      <a class="btn-dl" href="https://github.com/pezhmanaaminpoor-rgb/pezhman2020/archive/refs/heads/main.zip" target="_blank">⬇ دانلود ZIP پروژه</a>
+      <a class="btn-dl ghost" href="https://github.com/pezhmanaaminpoor-rgb/pezhman2020/tree/apk-releases" target="_blank">📱 دانلود نسخه‌های APK</a>
+      <a class="btn-dl ghost" href="javascript:window.print()">🖨 چاپ / ذخیره PDF</a>
+    </div>
+  </header>
+
+  <div class="progress-bar">
+    <strong style="color:var(--light-gold);">پیشرفت راه‌اندازی شما: <span id="prog-text">۰٪</span></strong>
+    <div class="progress-track"><div id="prog-fill" class="progress-fill"></div></div>
+    <button class="copy-btn" onclick="resetChecks()">پاک کردن تیک‌ها</button>
+  </div>
+
+  <nav class="toc">
+    <strong>فهرست بخش‌ها</strong>
+    <div class="toc-grid">
+      <a href="#s0">۰. لینک‌ها و اطلاعات کلیدی</a>
+      <a href="#s1">۱. پیش‌نیازها و علت خطای قبلی</a>
+      <a href="#s2">۲. دانلود یا به‌روزرسانی پروژه</a>
+      <a href="#s3">۳. راه‌اندازی سرور (Python 3.15.2)</a>
+      <a href="#s4">۴. روش جایگزین با Docker Desktop</a>
+      <a href="#s5">۵. پیدا کردن آی‌پی لپ‌تاپ (Wi-Fi)</a>
+      <a href="#s6">۶. باز کردن پورت 8000 در فایروال</a>
+      <a href="#s7">۷. تست اتصال قبل از ورود در اپ</a>
+      <a href="#s8">۸. نصب APK و ورود در اپلیکیشن</a>
+      <a href="#s9">۹. ویترین آنلاین، پنل وب و Excel</a>
+      <a href="#s10">۱۰. بکاپ، کلیدها و امنیت</a>
+      <a href="#s11">۱۱. اتصال از خارج از مغازه/خانه</a>
+      <a href="#s12">۱۲. جدول عیب‌یابی کامل</a>
+      <a href="#s13">۱۳. پکیج‌های تأییدشده Python 3.15.2</a>
+    </div>
+  </nav>
+
+  <!-- Section 0 -->
+  <section class="step" id="s0">
+    <h2><span class="num">۰</span> لینک‌های رسمی و اطلاعات کلیدی پروژه</h2>
+    <table>
+      <tr><th>مورد</th><th>مقدار دقیق</th></tr>
+      <tr><td>صفحه اصلی مخزن GitHub</td><td dir="ltr"><a class="link" href="https://github.com/pezhmanaaminpoor-rgb/pezhman2020" target="_blank">https://github.com/pezhmanaaminpoor-rgb/pezhman2020</a></td></tr>
+      <tr><td>دانلود مستقیم آخرین نسخه (ZIP)</td><td dir="ltr"><a class="link" href="https://github.com/pezhmanaaminpoor-rgb/pezhman2020/archive/refs/heads/main.zip" target="_blank">.../archive/refs/heads/main.zip</a></td></tr>
+      <tr><td>APK پیشنهادی (گوشی‌های ۶۴ بیتی جدید — 9.4 MB)</td><td dir="ltr"><a class="link" href="https://github.com/pezhmanaaminpoor-rgb/pezhman2020/raw/apk-releases/ONYX-Accounting-v1.0.0-arm64-v8a.apk" target="_blank">ONYX-Accounting-v1.0.0-arm64-v8a.apk</a></td></tr>
+      <tr><td>APK جامع (همه گوشی‌ها و تبلت‌ها — 25 MB)</td><td dir="ltr"><a class="link" href="https://github.com/pezhmanaaminpoor-rgb/pezhman2020/raw/apk-releases/ONYX-Accounting-v1.0.0-universal.apk" target="_blank">ONYX-Accounting-v1.0.0-universal.apk</a></td></tr>
+      <tr><td>APK سبک (۳۲ بیتی — 7.7 MB)</td><td dir="ltr"><a class="link" href="https://github.com/pezhmanaaminpoor-rgb/pezhman2020/raw/apk-releases/ONYX-Accounting-v1.0.0-armeabi-v7a.apk" target="_blank">ONYX-Accounting-v1.0.0-armeabi-v7a.apk</a></td></tr>
+      <tr><td>نام کاربری پیش‌فرض مدیر کل</td><td><code class="inline">admin</code></td></tr>
+      <tr><td>رمز عبور پیش‌فرض مدیر کل</td><td><code class="inline">Onyx@Admin2026!</code></td></tr>
+      <tr><td>پورت سرور مرکزی (API &amp; WebSocket)</td><td><code class="inline">8000</code></td></tr>
+      <tr><td>پورت ویترین آنلاین و پنل وب (اجرای محلی / داکر)</td><td>محلی: <code class="inline">5173</code> &nbsp;|&nbsp; داکر: <code class="inline">8080</code></td></tr>
+      <tr><td>محل ذخیره پایگاه داده (حالت محلی بدون داکر)</td><td><code class="inline">backend\app\onyx.db</code></td></tr>
+      <tr><td>طراح و برنامه‌نویس</td><td><strong>Pezhman Aminpour</strong></td></tr>
+    </table>
+  </section>
+
+  <!-- Section 1 -->
+  <section class="step" id="s1">
+    <h2><span class="num">۱</span> پیش‌نیازها و علت خطای <code class="inline">10.0.2.2</code></h2>
+    <div class="alert warn">
+      <strong>چرا خطای <code class="inline">failed to connect to /10.0.2.2 (port 8000) from /192.168.1.5</code> داد؟</strong><br />
+      آدرس <code class="inline">10.0.2.2</code> فقط داخل <strong>شبیه‌ساز اندروید (Emulator)</strong> کار می‌کند. روی گوشی واقعی (که آی‌پی آن <code class="inline">192.168.1.5</code> است) باید حتماً <strong>آی‌پی واقعی لپ‌تاپ خودتان</strong> (مثلاً <code class="inline">192.168.1.12</code>) را وارد کنید و سرور FastAPI هم روی لپ‌تاپ روشن باشد.
+    </div>
+    <label class="check-row"><input type="checkbox" data-check="c1" /><span>گوشی و لپ‌تاپ به <strong>یک مودم / Wi-Fi مشترک</strong> متصل هستند (هر دو با نام Wi-Fi یکسان، نه یکی مهمان Guest و دیگری اصلی).</span></label>
+    <label class="check-row"><input type="checkbox" data-check="c2" /><span><strong>VPN / فیلترشکن</strong> روی گوشی و لپ‌تاپ موقتاً خاموش شده است (VPN ارتباط شبکه محلی را مسدود می‌کند).</span></label>
+    <label class="check-row"><input type="checkbox" data-check="c3" /><span>نسخه Python روی لپ‌تاپ بررسی شده است (<code class="inline">Python 3.15.2</code> کاملاً پشتیبانی و تست شده است).</span></label>
+  </section>
+
+  <!-- Section 2 -->
+  <section class="step" id="s2">
+    <h2><span class="num">۲</span> دانلود یا به‌روزرسانی پروژه روی لپ‌تاپ</h2>
+    <h3>اگر اولین بار است پروژه را می‌گیرید (انتخاب یکی از دو روش):</h3>
+    <p><strong>روش A (ساده‌تر — بدون Git):</strong> فایل ZIP را از لینک بالای صفحه دانلود کنید و در یک مسیر ساده بدون فاصله (مثلاً <code class="inline">C:\ONYX\pezhman2020-main</code>) Extract کنید.</p>
+    <p><strong>روش B (با Git در PowerShell):</strong></p>
+    <div class="code-box">
+      <div class="code-head"><span>PowerShell</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>git clone https://github.com/pezhmanaaminpoor-rgb/pezhman2020.git
+cd pezhman2020</pre>
+    </div>
+    <h3>اگر قبلاً با Git کلون کرده‌اید (نیاز به دانلود مجدد نیست):</h3>
+    <div class="code-box">
+      <div class="code-head"><span>PowerShell (inside project folder)</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>git pull</pre>
+    </div>
+    <label class="check-row"><input type="checkbox" data-check="c4" /><span>پوشه پروژه شامل زیرپوشه‌های <code class="inline">backend</code>، <code class="inline">web</code>، <code class="inline">android</code>، <code class="inline">scripts</code> و <code class="inline">docs</code> روی لپ‌تاپ آماده است.</span></label>
+  </section>
+
+  <!-- Section 3 -->
+  <section class="step" id="s3">
+    <h2><span class="num">۳</span> اجرای سرور مرکزی روی لپ‌تاپ (ویژه Windows + Python 3.15.2)</h2>
+    <div class="alert ok">
+      <strong>مژده:</strong> تمام پکیج‌های پروژه به‌صورت اختصاصی روی <strong>Python 3.15.2</strong> نصب و تست شده‌اند (<code class="inline">5 passed</code> در <code class="inline">pytest</code>) و برای ویندوز ۶۴ بیتی wheel آماده دارند. نیازی به نصب Python 3.12 یا کامپایلر C++ نیست!
+    </div>
+
+    <h3>روش یک‌کلیک (ساده‌ترین — پیشنهادی)</h3>
+    <p>وارد پوشه <code class="inline">scripts</code> شوید و روی فایل <code class="inline">start_windows_py315.bat</code> دابل‌کلیک کنید (یا در PowerShell دستور زیر را بزنید):</p>
+    <div class="code-box">
+      <div class="code-head"><span>PowerShell</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>.\scripts\start_windows_py315.bat</pre>
+    </div>
+    <p>این فایل خودش به ترتیب انجام می‌دهد: ساخت <code class="inline">.venv</code> با Python 3.15.2 ← نصب <code class="inline">requirements-py315.txt</code> ← نمایش آی‌پی <code class="inline">IPv4</code> لپ‌تاپ ← روشن کردن سرور روی <code class="inline">http://0.0.0.0:8000</code>.</p>
+
+    <h3>روش دستی در PowerShell (اگر ترجیح می‌دهید دستوربه‌دستور بزنید)</h3>
+    <div class="code-box">
+      <div class="code-head"><span>PowerShell</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>cd backend
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -r requirements-py315.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8000</pre>
+    </div>
+
+    <h3>روی مک یا لینوکس</h3>
+    <div class="code-box">
+      <div class="code-head"><span>Terminal (macOS / Linux)</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements-py315.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8000</pre>
+    </div>
+
+    <div class="alert warn">
+      <strong>قانون طلایی:</strong> حتماً باید <code class="inline">--host 0.0.0.0</code> باشد (نه <code class="inline">127.0.0.1</code>) و پنجره مشکی ترمینال/PowerShell تا زمانی که با اپلیکیشن کار می‌کنید باید <strong>باز بماند</strong>.
+    </div>
+    <p>نشانه موفقیت در ترمینال:</p>
+    <div class="code-box">
+      <div class="code-head"><span>Expected Output</span></div>
+      <pre>INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)</pre>
+    </div>
+    <label class="check-row"><input type="checkbox" data-check="c5" /><span>پیام <code class="inline">Uvicorn running on http://0.0.0.0:8000</code> در ترمینال نمایش داده می‌شود و پنجره باز است.</span></label>
+  </section>
+
+  <!-- Section 4 -->
+  <section class="step" id="s4">
+    <h2><span class="num">۴</span> روش جایگزین حرفه‌ای با Docker Desktop (دارای PostgreSQL + Redis + پنل وب)</h2>
+    <p>اگر نمی‌خواهید از روش ۳ (Python مستقیم) استفاده کنید و Docker Desktop نصب دارید، داخل پوشه اصلی پروژه بزنید:</p>
+    <div class="code-box">
+      <div class="code-head"><span>PowerShell / Terminal</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>docker compose up --build -d
+docker compose ps</pre>
+    </div>
+    <p>خروجی این روش: API روی پورت <code class="inline">8000</code> و وب‌سایت/ویترین/پنل مدیریت روی پورت <code class="inline">8080</code>.</p>
+    <div class="code-box">
+      <div class="code-head"><span>Stop Docker Stack</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>docker compose down</pre>
+    </div>
+  </section>
+
+  <!-- Section 5 -->
+  <section class="step" id="s5">
+    <h2><span class="num">۵</span> پیدا کردن آی‌پی محلی لپ‌تاپ</h2>
+    <p>یک پنجره <strong>جدید</strong> PowerShell باز کنید (پنجره سرور را نبندید!) و بزنید:</p>
+    <div class="code-box">
+      <div class="code-head"><span>Windows PowerShell</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>ipconfig | findstr /i "IPv4"</pre>
+    </div>
+    <div class="code-box">
+      <div class="code-head"><span>macOS / Linux</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre># macOS:
+ipconfig getifaddr en0
+# Linux:
+hostname -I</pre>
+    </div>
+    <p>آی‌پی زیر بخش <strong>Wi-Fi</strong> معمولاً شبیه <code class="inline">192.168.1.12</code> است (در ادامه هر جا <code class="inline">192.168.1.12</code> دیدید، <strong>آی‌پی واقعی لپ‌تاپ خودتان</strong> را جایگزین کنید).</p>
+    <label class="check-row"><input type="checkbox" data-check="c6" /><span>آی‌پی <code class="inline">IPv4</code> لپ‌تاپ را یادداشت کردم.</span></label>
+  </section>
+
+  <!-- Section 6 -->
+  <section class="step" id="s6">
+    <h2><span class="num">۶</span> باز کردن پورت <code class="inline">8000</code> در فایروال ویندوز (فقط یک‌بار!)</h2>
+    <p>بزرگ‌ترین دلیل وصل نشدن گوشی به لپ‌تاپ، بسته بودن پورت <code class="inline">8000</code> توسط Windows Defender Firewall است. روی منوی Start راست‌کلیک کنید، <strong>Terminal (Admin)</strong> یا <strong>PowerShell → Run as Administrator</strong> را باز کنید و بزنید:</p>
+    <div class="code-box">
+      <div class="code-head"><span>PowerShell (Run as Administrator)</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>New-NetFirewallRule -DisplayName "ONYX API Port 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Any</pre>
+    </div>
+    <p>اگر می‌خواهید پنل وب (<code class="inline">5173</code> یا داکر <code class="inline">8080</code>) را هم از گوشی ببینید:</p>
+    <div class="code-box">
+      <div class="code-head"><span>Optional Web Ports (Admin)</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>New-NetFirewallRule -DisplayName "ONYX Web Ports" -Direction Inbound -Protocol TCP -LocalPort 5173,8080 -Action Allow -Profile Any</pre>
+    </div>
+    <p>روی لینوکس (در صورت فعال بودن <code class="inline">ufw</code>): <code class="inline">sudo ufw allow 8000/tcp</code></p>
+    <p>روی مک: در اولین اجرا روی پنجره فایروال گزینه <strong>Allow</strong> را بزنید.</p>
+    <label class="check-row"><input type="checkbox" data-check="c7" /><span>پورت <code class="inline">8000</code> در فایروال باز شده است.</span></label>
+  </section>
+
+  <!-- Section 7 -->
+  <section class="step" id="s7">
+    <h2><span class="num">۷</span> تست دو مرحله‌ای اتصال (حتماً قبل از باز کردن اپ انجام دهید!)</h2>
+    <h3>تست ۱: روی خود لپ‌تاپ</h3>
+    <p>در مرورگر لپ‌تاپ باز کنید: <code class="inline">http://localhost:8000/health</code></p>
+    <h3>تست ۲: از مرورگر Chrome گوشی اندروید (مهم‌ترین تست!)</h3>
+    <p>آدرس با آی‌پی واقعی لپ‌تاپ را باز کنید (مثلاً): <code class="inline">http://192.168.1.12:8000/health</code></p>
+    <div class="code-box">
+      <div class="code-head"><span>Expected JSON Response</span></div>
+      <pre>{"status":"ok","brand":"ONYX - OMID GOLD &amp; JEWELRY","version":"1.0.0","developer":"Pezhman Aminpour"}</pre>
+    </div>
+    <div class="alert ok">اگر همین متن روی صفحه مرورگر گوشی آمد، یعنی شبکه و فایروال ۱۰۰٪ درست هستند و اپلیکیشن بلافاصله وصل می‌شود!</div>
+    <label class="check-row"><input type="checkbox" data-check="c8" /><span>آدرس <code class="inline">http://IP:8000/health</code> در مرورگر گوشی پاسخ <code class="inline">{"status":"ok"}</code> داد.</span></label>
+  </section>
+
+  <!-- Section 8 -->
+  <section class="step" id="s8">
+    <h2><span class="num">۸</span> نصب APK و ورود در اپلیکیشن اندروید ONYX</h2>
+    <p>اگر هنوز APK را نصب نکرده‌اید، یکی از لینک‌های بخش ۰ را دانلود و نصب کنید (پیشنهادی برای گوشی‌های جدید: <code class="inline">arm64-v8a</code>). سپس در صفحه ورود:</p>
+    <table>
+      <tr><th>فیلد در اپلیکیشن</th><th>مقدار دقیق</th><th>نکته مهم</th></tr>
+      <tr><td><strong>آدرس سرور مرکزی</strong></td><td><code class="inline">http://192.168.1.12:8000</code></td><td>حتماً با <code class="inline">http://</code> (نه https) و <strong>بدون</strong> <code class="inline">/</code> انتها</td></tr>
+      <tr><td><strong>نام کاربری</strong></td><td><code class="inline">admin</code></td><td>حروف کوچک</td></tr>
+      <tr><td><strong>رمز عبور</strong></td><td><code class="inline">Onyx@Admin2026!</code></td><td>حساس به حروف بزرگ و کوچک</td></tr>
+    </table>
+    <label class="check-row"><input type="checkbox" data-check="c9" /><span>با موفقیت وارد داشبورد ONYX روی گوشی شدم و آیکون Sync کار می‌کند!</span></label>
+  </section>
+
+  <!-- Section 9 -->
+  <section class="step" id="s9">
+    <h2><span class="num">۹</span> اجرای ویترین آنلاین، پنل مدیریت وب و ورود هوشمند Excel</h2>
+    <p>در کنار اپلیکیشن اندروید، می‌توانید پنل مدیریت کامل (حسابداری دوطرفه، صدور فاکتور PDF لوکس با QR، جادوگر ورود اکسل با تصاویر، چک‌ها، مشتریان و کاربران) را روی مرورگر لپ‌تاپ باز کنید:</p>
+    <div class="code-box">
+      <div class="code-head"><span>PowerShell (in a second terminal)</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>cd web
+npm install
+npm run dev</pre>
+    </div>
+    <table>
+      <tr><th>بخش</th><th>آدرس محلی (Node)</th><th>آدرس داکر</th></tr>
+      <tr><td>ویترین آنلاین فروشگاه ONYX</td><td><code class="inline">http://localhost:5173</code></td><td><code class="inline">http://localhost:8080</code></td></tr>
+      <tr><td>پنل مدیریت و حسابداری</td><td><code class="inline">http://localhost:5173/admin</code></td><td><code class="inline">http://localhost:8080/admin</code></td></tr>
+      <tr><td>سامانه عمومی استعلام اصالت فاکتور</td><td><code class="inline">http://localhost:5173/verify</code></td><td><code class="inline">http://localhost:8080/verify</code></td></tr>
+      <tr><td>مستندات تعاملی API (Swagger)</td><td><code class="inline">http://localhost:8000/docs</code></td><td><code class="inline">http://localhost:8000/docs</code></td></tr>
+    </table>
+    <p style="font-size:0.88rem;color:var(--muted);">در پنل مدیریت وب، تب <strong>ورود هوشمند Excel</strong> می‌توانید قالب استاندارد اکسل را دانلود کنید، فایل موجودی دارای تصاویر را آپلود کنید، پیش‌نمایش اتصال دقیق تصاویر را بررسی کرده و همه را یکجا وارد انبار کنید. تمام گوشی‌ها بلافاصله از طریق همگام‌سازی مرکزی مطلع می‌شوند.</p>
+  </section>
+
+  <!-- Section 10 -->
+  <section class="step" id="s10">
+    <h2><span class="num">۱۰</span> نگهداری اطلاعات، بکاپ رمزنگاری‌شده و امنیت</h2>
+    <ul>
+      <li><strong>ذخیره‌سازی دائمی:</strong> در اجرای محلی بدون داکر، تمام اطلاعات در فایل <code class="inline">backend\app\onyx.db</code> ذخیره می‌شوند و با بستن برنامه یا خاموش کردن لپ‌تاپ پاک نمی‌شوند.</li>
+      <li><strong>کلیدهای امنیتی حیاتی:</strong> از پوشه <code class="inline">backend\app\keys\</code> حتماً نسخه پشتیبان امن نگه دارید؛ فایل‌های <code class="inline">invoice_ed25519_private.pem</code> (امضای ضدجعل فاکتور) و <code class="inline">backup.key</code> (رمزگشایی بکاپ‌های <code class="inline">.enc</code>) داخل آن قرار دارند.</li>
+      <li><strong>پشتیبان‌گیری یک‌کلیک:</strong> در پنل وب ← تب <strong>پشتیبان و درباره ما</strong> ← <strong>تهیه نسخه پشتیبان جدید</strong>. سیستم تمام دیتابیس و تصاویر محصولات را با <strong>Fernet</strong> رمزنگاری و با <strong>SHA-256</strong> ثبت می‌کند.</li>
+      <li><strong>تغییر رمز مدیر کل:</strong> در محیط واقعی حتماً متغیرهای <code class="inline">DEFAULT_ADMIN_PASSWORD</code> و <code class="inline">SECRET_KEY</code> را در فایل <code class="inline">.env</code> تغییر دهید.</li>
+      <li><strong>اتصال چندین گوشی/تبلت هم‌زمان:</strong> کافی است APK را روی هر تعداد گوشی/تبلت نصب کنید و همگی را به همان آدرس <code class="inline">http://IP-لپ‌تاپ:8000</code> متصل کنید.</li>
+    </ul>
+  </section>
+
+  <!-- Section 11 -->
+  <section class="step" id="s11">
+    <h2><span class="num">۱۱</span> اتصال از خارج از Wi-Fi مغازه/خانه (با اینترنت سیم‌کارت)</h2>
+    <p>آی‌پی <code class="inline">192.168.1.x</code> فقط داخل همان Wi-Fi کار می‌کند. برای دسترسی امن از همه‌جا:</p>
+    <ul>
+      <li><strong>سریع‌ترین و رایگان‌ترین راه (Tailscale):</strong> نرم‌افزار <strong>Tailscale</strong> را روی لپ‌تاپ و گوشی نصب کنید و با یک حساب وارد شوید. یک آی‌پی خصوصی ثابت (مثل <code class="inline">100.x.y.z</code>) می‌دهد که بدون تنظیم مودم از هر جای دنیا وصل می‌شود: <code class="inline">http://100.x.y.z:8000</code></li>
+      <li><strong>برای استقرار تجاری ۲۴ ساعته:</strong> فایل <code class="inline">docker-compose.yml</code> را روی یک سرور VPS یا Google Cloud با دامنه و گواهی <strong>HTTPS / TLS</strong> اجرا کنید.</li>
+    </ul>
+  </section>
+
+  <!-- Section 12 -->
+  <section class="step" id="s12">
+    <h2><span class="num">۱۲</span> جدول عیب‌یابی سریع (Troubleshooting)</h2>
+    <table>
+      <tr><th>پیام خطا / مشکل</th><th>علت و راه‌حل قطعی</th></tr>
+      <tr><td><code class="inline">failed to connect to /10.0.2.2</code></td><td>آدرس شبیه‌ساز را عوض نکرده‌اید. آن را به <code class="inline">http://آی‌پی-لپ‌تاپ:8000</code> تغییر دهید.</td></tr>
+      <tr><td>مرورگر گوشی <code class="inline">/health</code> را باز نمی‌کند (Timeout)</td><td>۱) VPN گوشی یا لپ‌تاپ روشن است → خاموش کنید.<br>۲) پورت <code class="inline">8000</code> در فایروال بسته است → بخش ۶ را با Run as Administrator اجرا کنید.<br>۳) یکی روی وای‌فای 5G/Guest است → هر دو را به یک Wi-Fi وصل کنید.<br>۴) گزینه <strong>AP Isolation</strong> مودم روشن است → در پنل مودم خاموش کنید.</td></tr>
+      <tr><td><code class="inline">Connection refused</code></td><td>سرور خاموش است یا بدون <code class="inline">--host 0.0.0.0</code> اجرا شده است.</td></tr>
+      <tr><td><code class="inline">WinError 10048 / Address already in use</code></td><td>سرور قبلاً باز است. پنجره قبلی را ببندید یا با <code class="inline">--port 8001</code> اجرا کنید (و در اپ هم <code class="inline">8001</code> بزنید).</td></tr>
+      <tr><td><code class="inline">python is not recognized</code></td><td>نصاب Python را دوباره باز کنید و تیک <strong>Add python.exe to PATH</strong> را بزنید؛ سپس PowerShell جدید باز کنید.</td></tr>
+      <tr><td><code class="inline">execution of scripts is disabled</code> هنگام فعال‌سازی <code class="inline">.venv</code></td><td>در PowerShell بزنید: <code class="inline">Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> یا از <code class="inline">scripts\start_windows_py315.bat</code> استفاده کنید.</td></tr>
+      <tr><td>فردا آی‌پی لپ‌تاپ عوض شد</td><td>یا در تنظیمات مودم (DHCP Reservation) آی‌پی ثابت به لپ‌تاپ بدهید، یا آی‌پی جدید را از <code class="inline">ipconfig</code> بخوانید.</td></tr>
+      <tr><td>خطای نام کاربری یا رمز عبور</td><td>مقدار دقیق: <code class="inline">admin</code> و <code class="inline">Onyx@Admin2026!</code></td></tr>
+      <tr><td>خطای نصب <code class="inline">requirements.txt</code> روی Python قدیمی</td><td>روی Python 3.15.2 از <code class="inline">requirements-py315.txt</code> (یا آخرین نسخه <code class="inline">requirements.txt</code> بعد از <code class="inline">git pull</code>) استفاده کنید.</td></tr>
+    </table>
+  </section>
+
+  <!-- Section 13 -->
+  <section class="step" id="s13">
+    <h2><span class="num">۱۳</span> نسخه‌های قفل‌شده و تست‌شده روی Python 3.15.2</h2>
+    <p style="font-size:0.86rem;color:var(--muted);">تمام موارد زیر روی <strong>CPython 3.15.2</strong> نصب و تست شده‌اند (۵/۵ تست موفق) و wheel ویندوز ۶۴ بیتی روی PyPI دارند:</p>
+    <div class="code-box">
+      <div class="code-head"><span>backend/requirements-py315.txt</span><button class="copy-btn" onclick="copyCode(this)">کپی</button></div>
+      <pre>fastapi==0.169.1
+uvicorn==0.58.0
+websockets==17.4
+sqlalchemy==2.1.10
+greenlet==3.5.6
+pydantic==2.14.4
+pydantic-core==2.50.5
+pydantic-settings==2.16.4
+python-multipart==0.0.37
+PyJWT==2.15.1
+bcrypt==5.1.0
+cryptography==51.0.1
+jdatetime==6.1.1
+qrcode[pil]==8.3.1
+pillow==13.0.0
+openpyxl==3.1.5
+xlrd==2.0.2
+reportlab==5.2.0
+arabic-reshaper==3.1.0
+python-bidi==0.6.12
+httpx==0.29.0
+pytest==9.2.0
+pytest-asyncio==1.5.0</pre>
+    </div>
+  </section>
+
+  <footer>
+    <div style="font-family:'Cinzel',serif;letter-spacing:0.2em;color:var(--gold);margin-bottom:0.3rem;">ONYX — OMID GOLD &amp; JEWELRY</div>
+    <div>Designed &amp; Developed by Pezhman Aminpour · Version 1.0.0</div>
+  </footer>
+
+</div>
+<script>
+  function copyCode(btn) {
+    const pre = btn.closest('.code-box').querySelector('pre');
+    navigator.clipboard.writeText(pre.innerText).then(() => {
+      const old = btn.textContent;
+      btn.textContent = 'کپی شد ✓';
+      setTimeout(() => btn.textContent = old, 1400);
+    });
+  }
+  const boxes = Array.from(document.querySelectorAll('input[data-check]'));
+  function updateProgress() {
+    const done = boxes.filter(b => b.checked).length;
+    const pct = boxes.length ? Math.round((done / boxes.length) * 100) : 0;
+    document.getElementById('prog-fill').style.width = pct + '%';
+    document.getElementById('prog-text').textContent = pct.toLocaleString('fa-IR') + '٪ (' + done + '/' + boxes.length + ')';
+  }
+  boxes.forEach(b => {
+    const key = 'onyx_guide_' + b.dataset.check;
+    b.checked = localStorage.getItem(key) === '1';
+    b.addEventListener('change', () => {
+      localStorage.setItem(key, b.checked ? '1' : '0');
+      updateProgress();
+    });
+  });
+  function resetChecks() {
+    boxes.forEach(b => { b.checked = false; localStorage.removeItem('onyx_guide_' + b.dataset.check); });
+    updateProgress();
+  }
+  updateProgress();
+</script>
+</body>
+</html>
