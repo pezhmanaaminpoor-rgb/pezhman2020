@@ -29,11 +29,15 @@ def _ensure_fonts() -> None:
         settings.ASSETS_DIR / "Vazirmatn-Regular.ttf",
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
         Path("/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"),
+        Path("C:/Windows/Fonts/tahoma.ttf"),
+        Path("C:/Windows/Fonts/arial.ttf"),
     ]
     candidates_bold = [
         settings.ASSETS_DIR / "Vazirmatn-Bold.ttf",
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
         Path("/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf"),
+        Path("C:/Windows/Fonts/tahomabd.ttf"),
+        Path("C:/Windows/Fonts/arialbd.ttf"),
     ]
     reg_path = next((p for p in candidates_reg if p.exists()), None)
     bold_path = next((p for p in candidates_bold if p.exists()), reg_path)

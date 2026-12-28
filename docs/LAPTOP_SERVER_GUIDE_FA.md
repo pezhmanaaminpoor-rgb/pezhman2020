@@ -40,14 +40,26 @@ cd pezhman2020
 ### روش الف: اجرای مستقیم با Python (سریع‌ترین روش — پیشنهادی)
 
 #### روی ویندوز (`PowerShell` یا `CMD`)
+
+اگر **Python 3.15** (مثل `3.15.2`) نصب دارید، از فایل `requirements-py315.txt` استفاده کنید (نسخه‌های سازگار با Python 3.15 و بدون وابستگی اجباری به PostgreSQL/Redis):
 ```powershell
 cd backend
 python -m venv .venv
 .venv\Scripts\activate
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-py315.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
+
+> **اگر روی Python 3.15 خطای کامپایل/wheel دیدید (راه‌حل تضمینی):** لازم نیست Python 3.15 را پاک کنید؛ کافی است **Python 3.12** را هم کنار آن نصب کنید (`winget install Python.Python.3.12`) و بزنید:
+> ```powershell
+> cd backend
+> py -3.12 -m venv .venv
+> .venv\Scripts\activate
+> pip install --upgrade pip
+> pip install -r requirements.txt
+> uvicorn app.main:app --host 0.0.0.0 --port 8000
+> ```
 
 #### روی مک یا لینوکس (`Terminal`)
 ```bash
