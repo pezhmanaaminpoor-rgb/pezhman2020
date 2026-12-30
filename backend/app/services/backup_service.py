@@ -32,6 +32,7 @@ EXPORT_TABLES = [
     "checks",
     "invoices",
     "invoice_items",
+    "gold_ledger_movements",
     "invoice_versions",
     "storefront_orders",
     "storefront_order_items",

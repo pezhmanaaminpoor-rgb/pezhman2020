@@ -4,8 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -19,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.gson.Gson
@@ -26,19 +25,12 @@ import com.onyx.accounting.BuildConfig
 import com.onyx.accounting.R
 import com.onyx.accounting.core.security.SecurePrefs
 import com.onyx.accounting.core.theme.OnyxColors
+import com.onyx.accounting.data.local.CachedCustomer
 import com.onyx.accounting.data.local.CachedProduct
 import com.onyx.accounting.data.local.OnyxDatabase
-import com.onyx.accounting.data.local.PendingSyncMutation
 import com.onyx.accounting.data.remote.*
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.util.Locale
-import java.util.UUID
-
-private fun fmtToman(value: Long): String {
-    val nf = NumberFormat.getNumberInstance(Locale.US)
-    return "${nf.format(value)} تومان"
-}
+import okhttp3.WebSocket
 
 @Composable
 fun OnyxLoginScreen(
@@ -49,7 +41,8 @@ fun OnyxLoginScreen(
     var serverUrl by remember { mutableStateOf(prefs.serverUrl) }
     var username by remember { mutableStateOf("admin") }
     var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var showPass by remember { mutableStateOf(false) }
+    var statusMsg by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // text, isError
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -57,87 +50,123 @@ fun OnyxLoginScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(OnyxColors.Background)
-            .padding(24.dp),
+            .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(OnyxColors.Surface, RoundedCornerShape(20.dp))
-                .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(20.dp))
-                .padding(24.dp),
+                .background(OnyxColors.Surface, RoundedCornerShape(22.dp))
+                .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(22.dp))
+                .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.onyx_logo),
                 contentDescription = "ONYX Logo",
                 modifier = Modifier
-                    .size(128.dp)
+                    .size(116.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(16.dp))
             )
-            Text("سامانه حسابداری ONYX", color = OnyxColors.LightGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("سامانه حسابداری طلافروشی ONYX", color = OnyxColors.LightGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text("OMID GOLD & JEWELRY", color = OnyxColors.Gold, fontSize = 11.sp, letterSpacing = 2.sp)
 
             OutlinedTextField(
                 value = serverUrl,
                 onValueChange = { serverUrl = it },
-                label = { Text("آدرس سرور مرکزی") },
+                label = { Text("آدرس سرور مرکزی (مثال: http://192.168.1.12:8000)") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp)
             )
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it },
                 label = { Text("نام کاربری") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp)
             )
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
                 label = { Text("رمز عبور") },
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-            error?.let {
-                Text(it, color = OnyxColors.Danger, fontSize = 12.sp)
-            }
-            Button(
-                onClick = {
-                    loading = true
-                    error = null
-                    prefs.serverUrl = serverUrl.trim()
-                    scope.launch {
-                        try {
-                            val res = apiClient.service().login(
-                                LoginRequest(
-                                    username = username.trim(),
-                                    password = password,
-                                    deviceUuid = prefs.deviceUuid
-                                )
-                            )
-                            prefs.accessToken = res.accessToken
-                            prefs.refreshToken = res.refreshToken
-                            prefs.userFullName = res.user.fullName
-                            prefs.userRoleTitle = res.user.roleTitle
-                            onLoggedIn()
-                        } catch (e: Exception) {
-                            error = "خطا در ورود: ${e.localizedMessage ?: "عدم دسترسی به سرور"}"
-                        } finally {
-                            loading = false
-                        }
+                visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showPass = !showPass }) {
+                        Icon(
+                            if (showPass) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = "نمایش رمز",
+                            tint = OnyxColors.Gold
+                        )
                     }
                 },
-                enabled = !loading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = OnyxColors.Gold)
-            ) {
-                Text(if (loading) "در حال اتصال..." else "ورود امن", color = OnyxColors.Background, fontWeight = FontWeight.Bold)
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            statusMsg?.let { (txt, isErr) ->
+                Text(txt, color = if (isErr) OnyxColors.Danger else OnyxColors.Success, fontSize = 12.sp)
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        loading = true
+                        statusMsg = null
+                        val target = serverUrl.trim().trimEnd('/')
+                        scope.launch {
+                            try {
+                                val h = apiClient.service(target).health()
+                                statusMsg = "اتصال برقرار شد ✓ (${h.brand})" to false
+                            } catch (e: Exception) {
+                                statusMsg = "سرور در دسترس نیست: ${e.localizedMessage}" to true
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    },
+                    enabled = !loading,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("تست اتصال", color = OnyxColors.LightGold, fontSize = 12.sp)
+                }
+
+                Button(
+                    onClick = {
+                        loading = true
+                        statusMsg = null
+                        prefs.serverUrl = serverUrl.trim().trimEnd('/')
+                        scope.launch {
+                            try {
+                                val res = apiClient.service().login(
+                                    LoginRequest(
+                                        username = username.trim(),
+                                        password = password,
+                                        deviceUuid = prefs.deviceUuid
+                                    )
+                                )
+                                prefs.accessToken = res.accessToken
+                                prefs.refreshToken = res.refreshToken
+                                prefs.userFullName = res.user.fullName
+                                prefs.userRoleTitle = res.user.roleTitle
+                                onLoggedIn()
+                            } catch (e: Exception) {
+                                statusMsg = "خطا در ورود: ${e.localizedMessage ?: "عدم دسترسی به سرور"}" to true
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    },
+                    enabled = !loading,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = OnyxColors.Gold)
+                ) {
+                    Text(if (loading) "در حال اتصال..." else "ورود امن", color = OnyxColors.Background, fontWeight = FontWeight.Bold)
+                }
             }
             Text("Designed & Developed by ${BuildConfig.DEVELOPER_NAME}", color = OnyxColors.TextSecondary, fontSize = 11.sp)
         }
@@ -151,22 +180,54 @@ fun OnyxMainShell(
     db: OnyxDatabase,
     onLogout: () -> Unit
 ) {
-    var activeTab by remember { mutableIntStateOf(0) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Dashboard, 1=POS/Invoices, 2=Inventory, 3=Accounting, 4=More
     var showScanner by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+
     var dashboard by remember { mutableStateOf<DashboardSummaryDto?>(null) }
+    var goldRates by remember { mutableStateOf(GoldRatesDto(5500000, 23824900, 7.0, 9.0, true)) }
     var invoices by remember { mutableStateOf<List<InvoiceDto>>(emptyList()) }
+
     val cachedProducts by db.onyxDao().observeProducts().collectAsState(initial = emptyList())
+    val cachedCustomers by db.onyxDao().observeCustomers().collectAsState(initial = emptyList())
     val pendingSyncCount by db.onyxDao().observePendingCount().collectAsState(initial = 0)
-    var verifyCode by remember { mutableStateOf("") }
-    var verifyResult by remember { mutableStateOf<VerifyResponseDto?>(null) }
+
+    var pendingScannedBarcode by remember { mutableStateOf<String?>(null) }
+    var pendingVerifyCode by remember { mutableStateOf<String?>(null) }
+    var openInvAdd by remember { mutableStateOf(false) }
+    var openCalc by remember { mutableStateOf(false) }
+
     val scope = rememberCoroutineScope()
+
+    fun syncPendingQueue() {
+        scope.launch {
+            val pending = db.onyxDao().getPendingMutations()
+            if (pending.isEmpty()) return@launch
+            val muts = pending.map {
+                mapOf(
+                    "idempotency_key" to it.idempotencyKey,
+                    "entity_type" to it.entityType,
+                    "operation" to it.operation,
+                    "payload" to Gson().fromJson(it.payloadJson, Map::class.java)
+                )
+            }
+            try {
+                apiClient.service().pushSync(SyncPushReq(prefs.deviceUuid, muts))
+                pending.forEach { db.onyxDao().removeMutation(it.idempotencyKey) }
+                message = "همگام‌سازی صف آفلاین تکمیل شد ✓"
+            } catch (e: Exception) {
+                message = "خطا در ارسال صف آفلاین: ${e.localizedMessage}"
+            }
+        }
+    }
 
     fun refreshAll() {
         scope.launch {
             try {
-                dashboard = apiClient.service().getDashboard()
-                val remoteProds = apiClient.service().getProducts()
+                val svc = apiClient.service()
+                goldRates = svc.getGoldRates()
+                dashboard = svc.getDashboard()
+                val remoteProds = svc.getProducts()
                 db.onyxDao().upsertProducts(
                     remoteProds.map {
                         CachedProduct(
@@ -174,46 +235,69 @@ fun OnyxMainShell(
                             sku = it.sku,
                             barcode = it.barcode,
                             name = it.name,
+                            categoryName = it.categoryName ?: "",
                             purity = it.purity,
                             weightGram = it.weightGram,
+                            stoneWeightGram = it.stoneWeightGram,
+                            ojratType = it.ojratType,
+                            ojratValue = it.ojratValue,
+                            profitPercent = it.profitPercent,
+                            useLiveGoldPrice = it.useLiveGoldPrice,
+                            purchasePrice = it.purchasePrice,
                             salePrice = it.salePrice,
                             totalStock = it.totalStock,
+                            minStock = it.minStock,
                             imageUrl = it.imageUrl,
                             version = it.version
                         )
                     }
                 )
-                invoices = apiClient.service().getInvoices()
-                message = "همگام‌سازی با سرور مرکزی انجام شد ✓"
+                val remoteCusts = svc.getCustomers()
+                db.onyxDao().upsertCustomers(
+                    remoteCusts.map {
+                        CachedCustomer(
+                            id = it.id,
+                            code = it.code,
+                            fullName = it.fullName,
+                            mobile = it.mobile ?: "",
+                            customerGroup = it.customerGroup,
+                            balance = it.balance,
+                            goldBalanceGram = it.goldBalanceGram
+                        )
+                    }
+                )
+                invoices = svc.getInvoices()
             } catch (e: Exception) {
-                message = "حالت آفلاین فعال است (${e.localizedMessage ?: "عدم ارتباط با سرور"})"
+                message = "حالت آفلاین فعال (${e.localizedMessage ?: "عدم ارتباط با سرور"})"
             }
         }
     }
 
     LaunchedEffect(Unit) { refreshAll() }
 
+    // Real-time WebSocket multi-device listener
+    DisposableEffect(prefs.serverUrl, prefs.deviceUuid) {
+        var ws: WebSocket? = null
+        try {
+            ws = apiClient.openSyncWebSocket {
+                refreshAll()
+            }
+        } catch (_: Exception) { }
+        onDispose {
+            try { ws?.close(1000, "closed") } catch (_: Exception) { }
+        }
+    }
+
     if (showScanner) {
         BarcodeScannerScreen(
             onCodeScanned = { code ->
                 showScanner = false
-                if (code.contains("/verify/")) {
-                    verifyCode = code.substringAfter("/verify/")
-                    activeTab = 2
+                if (code.contains("/verify/") || code.startsWith("ONX-")) {
+                    pendingVerifyCode = if (code.contains("/verify/")) code.substringAfter("/verify/") else code
+                    activeTab = 1
                 } else {
-                    scope.launch {
-                        val local = db.onyxDao().findByBarcodeOrSku(code)
-                        if (local != null) {
-                            message = "کالا یافت شد: ${local.name} — ${fmtToman(local.salePrice)}"
-                        } else {
-                            try {
-                                val remote = apiClient.service().lookupBarcode(code)
-                                message = "کالا یافت شد: ${remote.name} — ${fmtToman(remote.salePrice)}"
-                            } catch (_: Exception) {
-                                message = "محصولی با بارکد $code یافت نشد."
-                            }
-                        }
-                    }
+                    pendingScannedBarcode = code
+                    activeTab = 1
                 }
             },
             onClose = { showScanner = false }
@@ -228,7 +312,7 @@ fun OnyxMainShell(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(OnyxColors.Surface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -239,15 +323,15 @@ fun OnyxMainShell(
                         modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
                     )
                     Column {
-                        Text("ONYX", color = OnyxColors.LightGold, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text(prefs.userFullName.ifBlank { prefs.userRoleTitle }, color = OnyxColors.TextSecondary, fontSize = 11.sp)
+                        Text("ONYX GOLD POS", color = OnyxColors.LightGold, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, fontSize = 14.sp)
+                        Text(prefs.userFullName.ifBlank { prefs.userRoleTitle }, color = OnyxColors.TextSecondary, fontSize = 10.sp)
                     }
                 }
                 Row {
                     IconButton(onClick = { showScanner = true }) {
                         Icon(Icons.Default.QrCodeScanner, contentDescription = "اسکن بارکد", tint = OnyxColors.Gold)
                     }
-                    IconButton(onClick = { refreshAll() }) {
+                    IconButton(onClick = { refreshAll(); message = "در حال همگام‌سازی..." }) {
                         Icon(Icons.Default.Sync, contentDescription = "همگام‌سازی", tint = OnyxColors.Gold)
                     }
                     IconButton(onClick = { prefs.clearSession(); onLogout() }) {
@@ -260,16 +344,17 @@ fun OnyxMainShell(
             NavigationBar(containerColor = OnyxColors.Surface) {
                 val tabs = listOf(
                     Triple(0, "داشبورد", Icons.Default.Dashboard),
-                    Triple(1, "انبار", Icons.Default.Inventory2),
-                    Triple(2, "فاکتور", Icons.AutoMirrored.Filled.ReceiptLong),
-                    Triple(3, "درباره", Icons.Default.Info)
+                    Triple(1, "فاکتور", Icons.AutoMirrored.Filled.ReceiptLong),
+                    Triple(2, "انبار", Icons.Default.Inventory2),
+                    Triple(3, "حسابداری", Icons.Default.AccountBalance),
+                    Triple(4, "بیشتر", Icons.Default.Apps)
                 )
                 tabs.forEach { (idx, label, icon) ->
                     NavigationBarItem(
                         selected = activeTab == idx,
                         onClick = { activeTab = idx },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, fontSize = 11.sp) },
+                        icon = { Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp)) },
+                        label = { Text(label, fontSize = 10.sp, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = OnyxColors.Background,
                             selectedTextColor = OnyxColors.LightGold,
@@ -286,196 +371,88 @@ fun OnyxMainShell(
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            message?.let {
-                Box(
+            message?.let { msg ->
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(OnyxColors.SurfaceElevated, RoundedCornerShape(10.dp))
                         .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(10.dp))
-                        .padding(10.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(it, color = OnyxColors.LightGold, fontSize = 12.sp)
+                    Text(msg, color = OnyxColors.LightGold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { message = null }, modifier = Modifier.size(20.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "بستن", tint = OnyxColors.TextSecondary, modifier = Modifier.size(14.dp))
+                    }
                 }
             }
 
-            when (activeTab) {
-                0 -> {
-                    Text("داشبورد مدیریت ONYX", color = OnyxColors.LightGold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    dashboard?.let { d ->
-                        KpiCard("فروش امروز", fmtToman(d.sales.daily), "هفتگی: ${fmtToman(d.sales.weekly)}")
-                        KpiCard("فروش ماهانه", fmtToman(d.sales.monthly), "تعداد فاکتور: ${d.invoiceCount}")
-                        KpiCard("سود / زیان خالص", fmtToman(d.finance.netProfit), "درآمد: ${fmtToman(d.finance.totalRevenue)}")
-                        KpiCard("موجودی کالا", "${d.inventory.productCount} قلم", "هشدار موجودی کم: ${d.inventory.lowStockCount}")
-                    } ?: KpiCard("اتصال به سرور", "در انتظار داده...", "صف آفلاین: $pendingSyncCount مورد")
-                    if (pendingSyncCount > 0) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    val pending = db.onyxDao().getPendingMutations()
-                                    val muts = pending.map {
-                                        mapOf(
-                                            "idempotency_key" to it.idempotencyKey,
-                                            "entity_type" to it.entityType,
-                                            "operation" to it.operation,
-                                            "payload" to Gson().fromJson(it.payloadJson, Map::class.java)
-                                        )
-                                    }
-                                    try {
-                                        apiClient.service().pushSync(SyncPushReq(prefs.deviceUuid, muts))
-                                        pending.forEach { db.onyxDao().removeMutation(it.idempotencyKey) }
-                                        message = "همگام‌سازی صف آفلاین کامل شد ✓"
-                                        refreshAll()
-                                    } catch (e: Exception) {
-                                        message = "ارسال صف آفلاین ناموفق: ${e.localizedMessage}"
-                                    }
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = OnyxColors.Gold),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("ارسال $pendingSyncCount تراکنش آفلاین", color = OnyxColors.Background)
-                        }
-                    }
-                }
-                1 -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("موجودی محصولات (${cachedProducts.size})", color = OnyxColors.LightGold, fontWeight = FontWeight.Bold)
-                        Button(
-                            onClick = { showScanner = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = OnyxColors.Gold)
-                        ) {
-                            Text("اسکن بارکد", color = OnyxColors.Background, fontSize = 12.sp)
-                        }
-                    }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(cachedProducts) { p ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(OnyxColors.Surface, RoundedCornerShape(12.dp))
-                                    .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(p.name, color = OnyxColors.TextPrimary, fontWeight = FontWeight.Bold)
-                                    Text("${p.sku} · ${p.purity} · ${p.weightGram}g", color = OnyxColors.TextSecondary, fontSize = 11.sp)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(fmtToman(p.salePrice), color = OnyxColors.LightGold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text("موجودی: ${p.totalStock}", color = OnyxColors.Success, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-                2 -> {
-                    Text("استعلام اصالت فاکتور (QR / کد)", color = OnyxColors.LightGold, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = verifyCode,
-                            onValueChange = { verifyCode = it },
-                            label = { Text("کد اعتبارسنجی ONX-...") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        verifyResult = apiClient.service().verifyInvoice(verifyCode.trim())
-                                    } catch (e: Exception) {
-                                        message = "خطا در استعلام: ${e.localizedMessage}"
-                                    }
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = OnyxColors.Gold)
-                        ) {
-                            Text("استعلام", color = OnyxColors.Background)
-                        }
-                    }
-                    verifyResult?.let { vr ->
-                        KpiCard(
-                            label = if (vr.authentic) "اصالت تأیید شد ✓" else "نامعتبر / دستکاری‌شده",
-                            value = vr.invoiceNumber ?: "-",
-                            sub = "${vr.statusFa ?: ""} | ${vr.totalAmount?.let { fmtToman(it) } ?: ""}"
-                        )
-                    }
-                    Text("آخرین فاکتورها (${invoices.size})", color = OnyxColors.LightGold, fontWeight = FontWeight.Bold)
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(invoices) { inv ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(OnyxColors.Surface, RoundedCornerShape(12.dp))
-                                    .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(inv.invoiceNumber, color = OnyxColors.LightGold, fontWeight = FontWeight.Bold)
-                                    Text(inv.jalaliDatetime, color = OnyxColors.TextSecondary, fontSize = 11.sp)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(fmtToman(inv.totalAmount), color = OnyxColors.TextPrimary, fontWeight = FontWeight.Bold)
-                                    Text(inv.verificationCode, color = OnyxColors.Gold, fontSize = 10.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-                3 -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(OnyxColors.Surface, RoundedCornerShape(16.dp))
-                            .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(16.dp))
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.onyx_logo),
-                            contentDescription = "ONYX",
-                            modifier = Modifier.size(130.dp).clip(RoundedCornerShape(16.dp))
-                        )
-                        Text("ONYX Enterprise Accounting", color = OnyxColors.LightGold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("OMID GOLD & JEWELRY", color = OnyxColors.Gold, letterSpacing = 2.sp, fontSize = 12.sp)
-                        Text("نسخه: 1.0.0 | تقویم شمسی | واحد پول: تومان", color = OnyxColors.TextSecondary, fontSize = 12.sp)
-                        Text("شناسه دستگاه: ${prefs.deviceUuid}", color = OnyxColors.TextSecondary, fontSize = 10.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Designed & Developed by ${BuildConfig.DEVELOPER_NAME}",
-                            color = OnyxColors.Gold,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (activeTab) {
+                    0 -> DashboardScreen(
+                        dashboard = dashboard,
+                        goldRates = goldRates,
+                        pendingSyncCount = pendingSyncCount,
+                        apiClient = apiClient,
+                        onUpdateGoldRates = { goldRates = it; refreshAll() },
+                        onGoPosInvoice = { activeTab = 1 },
+                        onOpenScanner = { showScanner = true },
+                        onGoCalculator = { openCalc = true; activeTab = 4 },
+                        onGoAccounting = { activeTab = 3 },
+                        onGoInventoryAdd = { openInvAdd = true; activeTab = 2 },
+                        onSyncPending = { syncPendingQueue(); refreshAll() },
+                        onToast = { message = it }
+                    )
+                    1 -> InvoicePosScreen(
+                        prefs = prefs,
+                        apiClient = apiClient,
+                        db = db,
+                        goldRates = goldRates,
+                        cachedProducts = cachedProducts,
+                        cachedCustomers = cachedCustomers,
+                        invoices = invoices,
+                        pendingScannedBarcode = pendingScannedBarcode,
+                        onClearScannedBarcode = { pendingScannedBarcode = null },
+                        pendingVerifyCode = pendingVerifyCode,
+                        onClearVerifyCode = { pendingVerifyCode = null },
+                        onOpenScanner = { showScanner = true },
+                        onRefreshData = { refreshAll() },
+                        onToast = { message = it }
+                    )
+                    2 -> InventoryScreen(
+                        prefs = prefs,
+                        apiClient = apiClient,
+                        goldRates = goldRates,
+                        cachedProducts = cachedProducts,
+                        openAddImmediately = openInvAdd,
+                        onConsumeOpenAdd = { openInvAdd = false },
+                        onOpenScanner = { showScanner = true },
+                        onRefreshData = { refreshAll() },
+                        onToast = { message = it }
+                    )
+                    3 -> AccountingScreen(
+                        apiClient = apiClient,
+                        cachedCustomers = cachedCustomers,
+                        onRefreshData = { refreshAll() },
+                        onToast = { message = it }
+                    )
+                    4 -> MoreModulesScreen(
+                        prefs = prefs,
+                        apiClient = apiClient,
+                        goldRates = goldRates,
+                        cachedCustomers = cachedCustomers,
+                        openCalcImmediately = openCalc,
+                        onConsumeOpenCalc = { openCalc = false },
+                        onUpdateGoldRates = { goldRates = it; refreshAll() },
+                        onRefreshData = { refreshAll() },
+                        onToast = { message = it }
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun KpiCard(label: String, value: String, sub: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(OnyxColors.Surface, RoundedCornerShape(14.dp))
-            .border(1.dp, OnyxColors.BorderGold, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(label, color = OnyxColors.TextSecondary, fontSize = 12.sp)
-        Text(value, color = OnyxColors.LightGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(sub, color = OnyxColors.TextSecondary, fontSize = 11.sp)
     }
 }

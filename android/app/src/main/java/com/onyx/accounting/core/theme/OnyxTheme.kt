@@ -19,7 +19,10 @@ object OnyxColors {
     val TextSecondary = Color(0xFFB8B8B8)
     val Success = Color(0xFF38B87C)
     val Danger = Color(0xFFE05252)
-    val BorderGold = Color(0x44D4AF52)
+    val Warning = Color(0xFFE5A93C)
+    val BorderGold = Color(0x55D4AF52)
+    val BorderSubtle = Color(0x22FFFFFF)
+    val GoldGlow = Color(0x1FD4AF52)
 }
 
 private val OnyxDarkScheme = darkColorScheme(

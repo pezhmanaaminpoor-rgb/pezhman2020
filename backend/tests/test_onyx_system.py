@@ -278,3 +278,104 @@ def test_sync_conflict_storefront_and_backup(client: TestClient):
     assert ver.status_code == 200
     assert ver.json()["verified"] is True
     assert ver.json()["table_row_counts"]["invoices"] >= 2
+
+
+def test_goldsmith_pricing_tradein_ledger_and_migration(client: TestClient):
+    import sqlite3
+    from sqlalchemy import create_engine
+    from app.db.migrations import ensure_schema_migrations
+
+    admin_hdr = {"Authorization": f"Bearer {_login(client, 'admin', 'Onyx@TestAdmin2026!')['access_token']}"}
+
+    # 1. Update live gold 18K rate -> Mazaneh auto-computed
+    r_rate = client.patch("/api/v1/gold/rates", headers=admin_hdr, json={"gold_rate_18k": 6000000})
+    assert r_rate.status_code == 200
+    assert r_rate.json()["gold_rate_18k"] == 6000000
+    assert r_rate.json()["mazaneh_rate"] == round(6000000 * 4.3318)
+
+    # 2. Create live-gold jewelry product (10g, 1g stone -> 9g net 18K, 10% ojrat, 7% profit)
+    p_res = client.post(
+        "/api/v1/products",
+        headers=admin_hdr,
+        json={
+            "sku": "GLD-BR-900",
+            "name": "دستبند کارتیه اونیکس",
+            "purity": "18K",
+            "weight_gram": 10.0,
+            "stone_weight_gram": 1.0,
+            "ojrat_type": "PERCENT",
+            "ojrat_value": 10.0,
+            "profit_percent": 7.0,
+            "use_live_gold_price": True,
+            "initial_stock": 2,
+        },
+    )
+    assert p_res.status_code == 201, p_res.text
+    prod = p_res.json()
+    # Gold base = 9 * 6,000,000 = 54,000,000; Ojrat 10% = 5,400,000; Profit 7% of 59,400,000 = 4,158,000 -> 63,558,000
+    assert prod["sale_price"] == 63558000
+
+    # 3. Issue goldsmith invoice with VAT on ojrat+profit + 2g used gold trade-in @ 5,800,000 + split cash/card
+    inv_res = client.post(
+        "/api/v1/invoices",
+        headers=admin_hdr,
+        json={
+            "invoice_type": "SALE",
+            "customer_name": "مهسا کریمی",
+            "apply_tax": True,
+            "vat_on_ojrat_only": True,
+            "tax_rate_percent": 9.0,
+            "trade_in_weight_gram": 2.0,
+            "trade_in_purity": "18K",
+            "trade_in_price_per_gram": 5800000,
+            "cash_paid": 30000000,
+            "card_paid": 22818220,
+            "payment_method": "MIXED",
+            "items": [
+                {
+                    "product_id": prod["id"],
+                    "quantity": 1,
+                    "use_gold_formula": True,
+                }
+            ],
+        },
+    )
+    assert inv_res.status_code == 201, inv_res.text
+    inv = inv_res.json()
+    # VAT 9% of (5,400,000 + 4,158,000 = 9,558,000) = 860,220
+    # Gross = 63,558,000 + 860,220 = 64,418,220; Trade-in = 11,600,000 -> Total = 52,818,220
+    assert inv["tax_amount"] == 860220
+    assert inv["trade_in_amount"] == 11600000
+    assert inv["total_amount"] == 52818220
+    assert inv["remaining_amount"] == 0
+
+    # Balance sheet remains strictly balanced after mixed cash+card+trade-in+VAT
+    bs = client.get("/api/v1/reports/balance-sheet", headers=admin_hdr).json()
+    assert bs["balanced"] is True
+
+    # 4. Gold weight ledger reflects -9g sale and +2g trade-in, plus manual 24K inflow
+    ledger_before = client.get("/api/v1/gold/ledger", headers=admin_hdr).json()
+    assert len(ledger_before["movements"]) >= 2
+    add_gold = client.post(
+        "/api/v1/gold/ledger",
+        headers=admin_hdr,
+        json={"movement_type": "IN", "gross_weight_gram": 10.0, "purity": "24K", "note": "شمش گاوصندوق"},
+    )
+    assert add_gold.status_code == 201
+    assert add_gold.json()["equivalent_18k_gram"] > 13.0
+
+    # 5. Verify legacy DB column migration helper adds missing columns cleanly
+    legacy_db = Path(_TMPDIR) / "legacy.db"
+    con = sqlite3.connect(str(legacy_db))
+    con.execute("CREATE TABLE store_settings (id INTEGER PRIMARY KEY, store_name VARCHAR(50))")
+    con.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, sku VARCHAR(50))")
+    con.commit()
+    con.close()
+    leg_eng = create_engine(f"sqlite:///{legacy_db}")
+    ensure_schema_migrations(leg_eng)
+    con2 = sqlite3.connect(str(legacy_db))
+    cols_s = {r[1] for r in con2.execute("PRAGMA table_info(store_settings)").fetchall()}
+    cols_p = {r[1] for r in con2.execute("PRAGMA table_info(products)").fetchall()}
+    con2.close()
+    assert "gold_rate_18k" in cols_s and "ojrat_type" in cols_p
+

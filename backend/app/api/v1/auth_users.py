@@ -18,6 +18,8 @@ from app.core.security import (
 )
 from app.db.database import get_db
 from app.models.entities import AuditLog, Device, Role, StoreSetting, User, UserSession
+from app.services.gold_service import gram_18k_to_mazaneh, mazaneh_to_gram_18k
+from app.services.sync_service import emit_sync_event
 
 router = APIRouter(tags=["Auth, Users & Devices"])
 
@@ -62,7 +64,19 @@ class StoreSettingUpdate(BaseModel):
     national_id: Optional[str] = None
     postal_code: Optional[str] = None
     tax_rate_percent: Optional[float] = None
+    gold_rate_18k: Optional[int] = None
+    mazaneh_rate: Optional[int] = None
+    default_profit_percent: Optional[float] = None
+    vat_on_ojrat_only: Optional[bool] = None
     invoice_prefix: Optional[str] = None
+
+
+class GoldRateUpdate(BaseModel):
+    gold_rate_18k: Optional[int] = None
+    mazaneh_rate: Optional[int] = None
+    default_profit_percent: Optional[float] = None
+    tax_rate_percent: Optional[float] = None
+    vat_on_ojrat_only: Optional[bool] = None
 
 
 class DeviceUpdate(BaseModel):
@@ -362,6 +376,10 @@ def get_settings(auth: AuthContext = Depends(get_current_auth), db: Session = De
         "national_id": s.national_id,
         "postal_code": s.postal_code,
         "tax_rate_percent": s.tax_rate_percent,
+        "gold_rate_18k": int(s.gold_rate_18k),
+        "mazaneh_rate": int(s.mazaneh_rate),
+        "default_profit_percent": s.default_profit_percent,
+        "vat_on_ojrat_only": s.vat_on_ojrat_only,
         "currency_label": s.currency_label,
         "invoice_prefix": s.invoice_prefix,
         "developer_credit": s.developer_credit,
@@ -375,11 +393,68 @@ def update_settings(payload: StoreSettingUpdate, auth: AuthContext = Depends(req
         s = StoreSetting()
         db.add(s)
         db.flush()
-    for field, val in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    if "gold_rate_18k" in data and "mazaneh_rate" not in data and data["gold_rate_18k"]:
+        data["mazaneh_rate"] = gram_18k_to_mazaneh(data["gold_rate_18k"])
+    elif "mazaneh_rate" in data and "gold_rate_18k" not in data and data["mazaneh_rate"]:
+        data["gold_rate_18k"] = mazaneh_to_gram_18k(data["mazaneh_rate"])
+    for field, val in data.items():
         setattr(s, field, val)
     record_audit(db, "SETTINGS_UPDATED", "settings", "1", auth=auth)
     db.commit()
     return {"status": "ok"}
+
+
+@router.get("/gold/rates")
+def get_gold_rates(auth: AuthContext = Depends(get_current_auth), db: Session = Depends(get_db)):
+    s = db.query(StoreSetting).first()
+    if not s:
+        s = StoreSetting()
+        db.add(s)
+        db.commit()
+        db.refresh(s)
+    return {
+        "gold_rate_18k": int(s.gold_rate_18k),
+        "mazaneh_rate": int(s.mazaneh_rate),
+        "default_profit_percent": float(s.default_profit_percent),
+        "tax_rate_percent": float(s.tax_rate_percent),
+        "vat_on_ojrat_only": bool(s.vat_on_ojrat_only),
+        "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+    }
+
+
+@router.patch("/gold/rates")
+def update_gold_rates(payload: GoldRateUpdate, auth: AuthContext = Depends(require_permission("inventory.write")), db: Session = Depends(get_db)):
+    s = db.query(StoreSetting).first()
+    if not s:
+        s = StoreSetting()
+        db.add(s)
+        db.flush()
+    data = payload.model_dump(exclude_unset=True)
+    if data.get("gold_rate_18k") and not data.get("mazaneh_rate"):
+        data["mazaneh_rate"] = gram_18k_to_mazaneh(int(data["gold_rate_18k"]))
+    elif data.get("mazaneh_rate") and not data.get("gold_rate_18k"):
+        data["gold_rate_18k"] = mazaneh_to_gram_18k(int(data["mazaneh_rate"]))
+    for field, val in data.items():
+        setattr(s, field, val)
+    emit_sync_event(
+        db,
+        "gold_rates",
+        "1",
+        "UPSERT",
+        {"gold_rate_18k": int(s.gold_rate_18k), "mazaneh_rate": int(s.mazaneh_rate)},
+        auth.device_uuid,
+        auth.user.id,
+    )
+    record_audit(db, "GOLD_RATE_UPDATED", "gold_rates", "1", {"gold_rate_18k": int(s.gold_rate_18k)}, auth=auth)
+    db.commit()
+    return {
+        "gold_rate_18k": int(s.gold_rate_18k),
+        "mazaneh_rate": int(s.mazaneh_rate),
+        "default_profit_percent": float(s.default_profit_percent),
+        "tax_rate_percent": float(s.tax_rate_percent),
+        "vat_on_ojrat_only": bool(s.vat_on_ojrat_only),
+    }
 
 
 @router.get("/audit-logs")

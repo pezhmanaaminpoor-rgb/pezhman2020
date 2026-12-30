@@ -22,10 +22,12 @@ from app.models.entities import (
     Product,
     ProductImage,
     StockMovement,
+    StoreSetting,
     Warehouse,
     WarehouseStock,
 )
 from app.services.excel_service import analyze_excel_upload, commit_excel_job
+from app.services.gold_service import calculate_jewelry_pricing
 from app.services.sync_service import emit_sync_event
 
 router = APIRouter(tags=["Inventory, Products & Excel Import"])
@@ -52,6 +54,11 @@ class ProductCreate(BaseModel):
     brand_id: Optional[int] = None
     purity: str = "18K"
     weight_gram: float = 0.0
+    stone_weight_gram: float = 0.0
+    ojrat_type: str = "PERCENT"
+    ojrat_value: float = 0.0
+    profit_percent: float = 7.0
+    use_live_gold_price: bool = False
     purchase_price: int = 0
     sale_price: int = 0
     discount_percent: float = 0.0
@@ -71,6 +78,11 @@ class ProductUpdate(BaseModel):
     brand_id: Optional[int] = None
     purity: Optional[str] = None
     weight_gram: Optional[float] = None
+    stone_weight_gram: Optional[float] = None
+    ojrat_type: Optional[str] = None
+    ojrat_value: Optional[float] = None
+    profit_percent: Optional[float] = None
+    use_live_gold_price: Optional[bool] = None
     purchase_price: Optional[int] = None
     sale_price: Optional[int] = None
     discount_percent: Optional[float] = None
@@ -95,7 +107,21 @@ class ExcelCommitBody(BaseModel):
     rows: Optional[List[Dict[str, Any]]] = None
 
 
-def _serialize_product(p: Product) -> Dict[str, Any]:
+def _serialize_product(p: Product, gold_rate_18k: int = 5500000) -> Dict[str, Any]:
+    effective_price = int(p.sale_price)
+    if p.use_live_gold_price and p.weight_gram > 0:
+        calc = calculate_jewelry_pricing(
+            weight_gram=p.weight_gram,
+            stone_weight_gram=p.stone_weight_gram,
+            purity=p.purity,
+            gold_rate_18k=gold_rate_18k,
+            ojrat_type=p.ojrat_type,
+            ojrat_value=p.ojrat_value,
+            profit_percent=p.profit_percent,
+            apply_tax=False,
+        )
+        effective_price = int(calc["unit_price"])
+
     return {
         "id": p.id,
         "sku": p.sku,
@@ -107,8 +133,14 @@ def _serialize_product(p: Product) -> Dict[str, Any]:
         "brand_name": p.brand.name if p.brand else "",
         "purity": p.purity,
         "weight_gram": p.weight_gram,
+        "stone_weight_gram": p.stone_weight_gram,
+        "ojrat_type": p.ojrat_type,
+        "ojrat_value": p.ojrat_value,
+        "profit_percent": p.profit_percent,
+        "use_live_gold_price": p.use_live_gold_price,
         "purchase_price": int(p.purchase_price),
-        "sale_price": int(p.sale_price),
+        "sale_price": effective_price,
+        "fixed_sale_price": int(p.sale_price),
         "discount_percent": p.discount_percent,
         "special_offer": p.special_offer,
         "min_stock": p.min_stock,
@@ -192,7 +224,9 @@ def list_products(
     if low_stock_only:
         query = query.filter(Product.total_stock <= Product.min_stock)
     products = query.order_by(Product.id.desc()).all()
-    return [_serialize_product(p) for p in products]
+    store = db.query(StoreSetting).first()
+    rate = int(store.gold_rate_18k) if store else 5500000
+    return [_serialize_product(p, rate) for p in products]
 
 
 @router.get("/products/barcode/{code}")
@@ -205,7 +239,8 @@ def lookup_product_by_barcode(
     p = db.query(Product).filter(or_(Product.barcode == cleaned, Product.sku == cleaned)).first()
     if not p:
         raise HTTPException(status_code=404, detail="محصولی با این بارکد یا کد کالا یافت نشد.")
-    return _serialize_product(p)
+    store = db.query(StoreSetting).first()
+    return _serialize_product(p, int(store.gold_rate_18k) if store else 5500000)
 
 
 @router.post("/products", status_code=201)
@@ -215,6 +250,23 @@ def create_product(body: ProductCreate, auth: AuthContext = Depends(require_perm
     if body.barcode and db.query(Product).filter(Product.barcode == body.barcode.strip()).first():
         raise HTTPException(status_code=400, detail="این بارکد قبلاً برای محصول دیگری ثبت شده است.")
 
+    store = db.query(StoreSetting).first()
+    rate = int(store.gold_rate_18k) if store else 5500000
+    computed_sale = body.sale_price
+    if body.use_live_gold_price and computed_sale <= 0 and body.weight_gram > 0:
+        computed_sale = int(
+            calculate_jewelry_pricing(
+                weight_gram=body.weight_gram,
+                stone_weight_gram=body.stone_weight_gram,
+                purity=body.purity,
+                gold_rate_18k=rate,
+                ojrat_type=body.ojrat_type,
+                ojrat_value=body.ojrat_value,
+                profit_percent=body.profit_percent,
+                apply_tax=False,
+            )["unit_price"]
+        )
+
     p = Product(
         sku=body.sku.strip(),
         barcode=body.barcode.strip() if body.barcode else None,
@@ -223,8 +275,13 @@ def create_product(body: ProductCreate, auth: AuthContext = Depends(require_perm
         brand_id=body.brand_id,
         purity=body.purity,
         weight_gram=body.weight_gram,
+        stone_weight_gram=body.stone_weight_gram,
+        ojrat_type=body.ojrat_type.upper(),
+        ojrat_value=body.ojrat_value,
+        profit_percent=body.profit_percent,
+        use_live_gold_price=body.use_live_gold_price,
         purchase_price=body.purchase_price,
-        sale_price=body.sale_price,
+        sale_price=computed_sale,
         discount_percent=body.discount_percent,
         special_offer=body.special_offer,
         min_stock=body.min_stock,
@@ -258,7 +315,7 @@ def create_product(body: ProductCreate, auth: AuthContext = Depends(require_perm
     record_audit(db, "PRODUCT_CREATED", "product", str(p.id), {"sku": p.sku}, auth=auth)
     db.commit()
     db.refresh(p)
-    return _serialize_product(p)
+    return _serialize_product(p, rate)
 
 
 @router.patch("/products/{product_id}")
@@ -278,7 +335,8 @@ def update_product(product_id: int, body: ProductUpdate, auth: AuthContext = Dep
     record_audit(db, "PRODUCT_UPDATED", "product", str(p.id), data, auth=auth)
     db.commit()
     db.refresh(p)
-    return _serialize_product(p)
+    store = db.query(StoreSetting).first()
+    return _serialize_product(p, int(store.gold_rate_18k) if store else 5500000)
 
 
 @router.post("/products/{product_id}/image")

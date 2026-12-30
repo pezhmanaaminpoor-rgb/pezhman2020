@@ -10,12 +10,31 @@ data class CachedProduct(
     val sku: String,
     val barcode: String?,
     val name: String,
+    val categoryName: String = "",
     val purity: String,
     val weightGram: Double,
+    val stoneWeightGram: Double = 0.0,
+    val ojratType: String = "PERCENT",
+    val ojratValue: Double = 0.0,
+    val profitPercent: Double = 7.0,
+    val useLiveGoldPrice: Boolean = false,
+    val purchasePrice: Long = 0L,
     val salePrice: Long,
     val totalStock: Double,
+    val minStock: Double = 1.0,
     val imageUrl: String?,
     val version: Int
+)
+
+@Entity(tableName = "cached_customers")
+data class CachedCustomer(
+    @PrimaryKey val id: Int,
+    val code: String,
+    val fullName: String,
+    val mobile: String = "",
+    val customerGroup: String = "عادی",
+    val balance: Long = 0L,
+    val goldBalanceGram: Double = 0.0
 )
 
 @Entity(tableName = "pending_sync_mutations")
@@ -39,6 +58,15 @@ interface OnyxDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProducts(items: List<CachedProduct>)
 
+    @Query("DELETE FROM cached_products")
+    suspend fun clearProducts()
+
+    @Query("SELECT * FROM cached_customers ORDER BY id DESC")
+    fun observeCustomers(): Flow<List<CachedCustomer>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCustomers(items: List<CachedCustomer>)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueueMutation(mutation: PendingSyncMutation)
 
@@ -53,8 +81,8 @@ interface OnyxDao {
 }
 
 @Database(
-    entities = [CachedProduct::class, PendingSyncMutation::class],
-    version = 1,
+    entities = [CachedProduct::class, CachedCustomer::class, PendingSyncMutation::class],
+    version = 2,
     exportSchema = false
 )
 abstract class OnyxDatabase : RoomDatabase() {

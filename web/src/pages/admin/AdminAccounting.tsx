@@ -9,22 +9,35 @@ export function AccountingView({ toast }: { toast: (m: string) => void }) {
   const [checks, setChecks] = useState<any[]>([]);
   const [pnl, setPnl] = useState<any>(null);
   const [bs, setBs] = useState<any>(null);
+  const [goldLedger, setGoldLedger] = useState<any>(null);
+  const [goldForm, setGoldForm] = useState({ movement_type: 'IN', gross_weight_gram: '', purity: '18K', note: '' });
   const [payForm, setPayForm] = useState({ direction: 'RECEIPT', method: 'CASH', amount: '', note: '' });
   const [chkForm, setChkForm] = useState({ check_no: '', sayyad_id: '', direction: 'RECEIVED', bank_name: '', amount: '', due_date_jalali: '1405/11/15' });
 
   const load = async () => {
     try {
-      const [a, j, ch, p, b] = await Promise.all([
+      const [a, j, ch, p, b, gl] = await Promise.all([
         api<any[]>('/accounting/accounts'),
         api<any[]>('/accounting/journal'),
         api<any[]>('/accounting/checks'),
         api<any>('/reports/profit-loss'),
         api<any>('/reports/balance-sheet'),
+        api<any>('/gold/ledger'),
       ]);
-      setAccounts(a); setJournal(j); setChecks(ch); setPnl(p); setBs(b);
+      setAccounts(a); setJournal(j); setChecks(ch); setPnl(p); setBs(b); setGoldLedger(gl);
     } catch (e: any) { toast(e.message); }
   };
   useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+
+  const submitGoldMove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api('/gold/ledger', { method: 'POST', body: JSON.stringify({ ...goldForm, gross_weight_gram: Number(goldForm.gross_weight_gram) }) });
+      toast('گردش وزنی طلا در دفتر گاوصندوق ثبت شد ✓');
+      setGoldForm({ movement_type: 'IN', gross_weight_gram: '', purity: '18K', note: '' });
+      load();
+    } catch (err: any) { toast(err.message); }
+  };
 
   const submitPay = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +119,45 @@ export function AccountingView({ toast }: { toast: (m: string) => void }) {
           </div>
           <button className="btn btn-gold" style={{ marginTop: '0.9rem' }} type="submit">ثبت چک</button>
         </form>
+      </div>
+
+      <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.9rem' }}>
+          <h3 className="card-title" style={{ margin: 0 }}>دفتر حساب وزنی طلا (معادل ۱۸ عیار)</h3>
+          <span className="badge badge-gold">موجودی گاوصندوق: {Number(goldLedger?.vault_18k_balance_gram || 0).toFixed(3)} گرم</span>
+        </div>
+        <form onSubmit={submitGoldMove} className="form-grid" style={{ alignItems: 'end', marginBottom: '1rem' }}>
+          <div className="field">
+            <label>نوع عملیات</label>
+            <select className="select" value={goldForm.movement_type} onChange={(e) => setGoldForm({ ...goldForm, movement_type: e.target.value })}>
+              <option value="IN">ورود (+)</option>
+              <option value="OUT">خروج (-)</option>
+              <option value="PURCHASE">خرید آبشده/شمش</option>
+              <option value="SETTLEMENT">تسویه وزنی</option>
+            </select>
+          </div>
+          <div className="field"><label>وزن (گرم) *</label><input className="input" type="number" step="0.001" required value={goldForm.gross_weight_gram} onChange={(e) => setGoldForm({ ...goldForm, gross_weight_gram: e.target.value })} /></div>
+          <div className="field"><label>عیار</label><input className="input" value={goldForm.purity} onChange={(e) => setGoldForm({ ...goldForm, purity: e.target.value })} /></div>
+          <div className="field"><label>شرح</label><input className="input" value={goldForm.note} onChange={(e) => setGoldForm({ ...goldForm, note: e.target.value })} /></div>
+          <button className="btn btn-gold" type="submit">ثبت در دفتر وزنی</button>
+        </form>
+        {(goldLedger?.movements?.length || 0) > 0 && (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>تاریخ</th><th>نوع</th><th>وزن ناخالص</th><th>عیار</th><th>معادل ۱۸ عیار</th><th>شرح</th></tr></thead>
+              <tbody>
+                {goldLedger.movements.slice(0, 15).map((m: any) => (
+                  <tr key={m.id}>
+                    <td>{m.jalali_date}</td><td><span className="badge badge-gold">{m.movement_type}</span></td>
+                    <td>{m.gross_weight_gram}g</td><td>{m.purity}</td>
+                    <td style={{ color: m.equivalent_18k_gram >= 0 ? '#69e0a6' : '#f48787' }}>{m.equivalent_18k_gram > 0 ? '+' : ''}{m.equivalent_18k_gram}g</td>
+                    <td>{m.note || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="card">

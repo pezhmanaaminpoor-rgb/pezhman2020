@@ -13,8 +13,8 @@ android {
         applicationId = "com.onyx.accounting"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://10.0.2.2:8000\"")
         buildConfigField("String", "DEVELOPER_NAME", "\"Pezhman Aminpour\"")

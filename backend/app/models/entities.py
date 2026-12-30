@@ -99,6 +99,10 @@ class StoreSetting(Base):
     national_id: Mapped[str] = mapped_column(String(64), default="")
     postal_code: Mapped[str] = mapped_column(String(32), default="")
     tax_rate_percent: Mapped[float] = mapped_column(Float, default=9.0, nullable=False)
+    gold_rate_18k: Mapped[int] = mapped_column(BigInteger, default=5500000, nullable=False)
+    mazaneh_rate: Mapped[int] = mapped_column(BigInteger, default=23824900, nullable=False)
+    default_profit_percent: Mapped[float] = mapped_column(Float, default=7.0, nullable=False)
+    vat_on_ojrat_only: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     currency_label: Mapped[str] = mapped_column(String(32), default="تومان", nullable=False)
     invoice_prefix: Mapped[str] = mapped_column(String(16), default="ONX", nullable=False)
     developer_credit: Mapped[str] = mapped_column(
@@ -150,6 +154,11 @@ class Product(Base):
     brand_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brands.id"), nullable=True)
     purity: Mapped[str] = mapped_column(String(32), default="18K")
     weight_gram: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    stone_weight_gram: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    ojrat_type: Mapped[str] = mapped_column(String(16), default="PERCENT", nullable=False)  # PERCENT, PER_GRAM, FIXED
+    ojrat_value: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    profit_percent: Mapped[float] = mapped_column(Float, default=7.0, nullable=False)
+    use_live_gold_price: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     purchase_price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     sale_price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     discount_percent: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
@@ -227,6 +236,7 @@ class Customer(Base):
     customer_group: Mapped[str] = mapped_column(String(60), default="عادی", nullable=False)
     credit_limit: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     balance: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # + debtor, - creditor
+    gold_balance_gram: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)  # + owes gold, - credit gold
     notes: Mapped[str] = mapped_column(Text, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -341,7 +351,15 @@ class Invoice(Base):
     subtotal: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     discount_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     tax_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    gold_rate_18k: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    trade_in_weight_gram: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    trade_in_purity: Mapped[str] = mapped_column(String(16), default="18K", nullable=False)
+    trade_in_price_per_gram: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    trade_in_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     total_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    cash_paid: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    card_paid: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(32), default="CASH", nullable=False)
     paid_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     remaining_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="")
@@ -376,13 +394,37 @@ class InvoiceItem(Base):
     sku: Mapped[str] = mapped_column(String(64), nullable=False)
     product_name: Mapped[str] = mapped_column(String(200), nullable=False)
     weight_gram: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    stone_weight_gram: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     purity: Mapped[str] = mapped_column(String(32), default="18K")
+    ojrat_type: Mapped[str] = mapped_column(String(16), default="PERCENT", nullable=False)
+    ojrat_value: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    ojrat_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    profit_percent: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    profit_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    gold_base_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    tax_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     quantity: Mapped[float] = mapped_column(Float, nullable=False)
     unit_price: Mapped[int] = mapped_column(BigInteger, nullable=False)
     discount_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     line_total: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
     invoice: Mapped[Invoice] = relationship(back_populates="items")
+
+
+class GoldLedgerMovement(Base):
+    __tablename__ = "gold_ledger_movements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    movement_type: Mapped[str] = mapped_column(String(32), nullable=False)  # IN, OUT, TRADE_IN, SALE, PURCHASE, SETTLEMENT
+    gross_weight_gram: Mapped[float] = mapped_column(Float, nullable=False)
+    purity: Mapped[str] = mapped_column(String(24), default="18K", nullable=False)
+    equivalent_18k_gram: Mapped[float] = mapped_column(Float, nullable=False)  # + vault in, - vault out
+    customer_id: Mapped[Optional[int]] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
+    invoice_id: Mapped[Optional[int]] = mapped_column(ForeignKey("invoices.id"), nullable=True)
+    jalali_date: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class InvoiceVersion(Base):

@@ -8,16 +8,52 @@ import { api, fmtNum, fmtToman, getToken } from '../../lib/api';
 /* ── 1. Dashboard ─────────────────────────────────────────────────────────── */
 export function DashboardView({ toast }: { toast: (m: string) => void }) {
   const [data, setData] = useState<any>(null);
+  const [rate18k, setRate18k] = useState('');
+
+  const load = () => {
+    api('/dashboard/summary')
+      .then((d) => {
+        setData(d);
+        if (d.gold?.gold_rate_18k) setRate18k(String(d.gold.gold_rate_18k));
+      })
+      .catch((e) => toast(e.message));
+  };
+
   useEffect(() => {
-    api('/dashboard/summary').then(setData).catch((e) => toast(e.message));
-  }, [toast]);
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!data) return <div className="empty-state">در حال بارگذاری داشبورد مدیریت...</div>;
 
   const maxChart = Math.max(1, ...(data.sales_chart || []).map((c: any) => c.amount));
 
+  const saveGoldRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api('/gold/rates', { method: 'PATCH', body: JSON.stringify({ gold_rate_18k: Number(rate18k) }) });
+      toast('نرخ لحظه‌ای طلای ۱۸ عیار در سرور و تمام دستگاه‌ها به‌روز شد ✓');
+      load();
+    } catch (err: any) {
+      toast(err.message);
+    }
+  };
+
   return (
     <div>
+      <form className="card" onSubmit={saveGoldRate} style={{ marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'space-between', borderColor: 'var(--border-strong)' }}>
+        <div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>نرخ لحظه‌ای تابلو (۱۸ عیار / مظنه مثقال)</div>
+          <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--light-gold)' }}>
+            گرم ۱۸ عیار: {fmtToman(data.gold?.gold_rate_18k || 5500000)} · مظنه: {fmtToman(data.gold?.mazaneh_rate || 23824900)}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <input className="input" type="number" style={{ width: 170 }} value={rate18k} onChange={(e) => setRate18k(e.target.value)} placeholder="نرخ گرم ۱۸ عیار" />
+          <button className="btn btn-gold btn-sm" type="submit">به‌روزرسانی نرخ</button>
+        </div>
+      </form>
+
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label"><span>فروش امروز</span><TrendingUp size={16} color="var(--gold)" /></div>
@@ -35,9 +71,9 @@ export function DashboardView({ toast }: { toast: (m: string) => void }) {
           <div className="kpi-sub">درآمد: {fmtToman(data.finance.total_revenue)} | هزینه: {fmtToman(data.finance.total_expense)}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label"><span>موجودی انبار</span><Package size={16} color="var(--gold)" /></div>
-          <div className="kpi-value">{fmtNum(data.inventory.product_count)} قلم</div>
-          <div className="kpi-sub">ارزش: {fmtToman(data.inventory.inventory_value)}</div>
+          <div className="kpi-label"><span>موجودی طلا و کالا</span><Package size={16} color="var(--gold)" /></div>
+          <div className="kpi-value">{Number(data.inventory.total_gold_weight_gram || 0).toFixed(2)} گرم</div>
+          <div className="kpi-sub">{fmtNum(data.inventory.product_count)} قلم · گاوصندوق: {Number(data.gold?.vault_18k_balance_gram || 0).toFixed(2)}g</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label"><span>بدهکاران / بستانکاران</span><Users size={16} color="var(--gold)" /></div>

@@ -7,12 +7,14 @@ from fastapi.staticfiles import StaticFiles
 from app.api.v1 import accounting_invoices, auth_users, inventory_excel, storefront_sync
 from app.core.config import settings
 from app.db.database import Base, SessionLocal, engine
+from app.db.migrations import ensure_schema_migrations
 from app.db.seed import seed_initial_data
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_schema_migrations(engine)
     db = SessionLocal()
     try:
         seed_initial_data(db)

@@ -18,6 +18,7 @@ from app.models.entities import (
     Check,
     Customer,
     Device,
+    GoldLedgerMovement,
     Invoice,
     InvoiceItem,
     JournalEntry,
@@ -25,6 +26,7 @@ from app.models.entities import (
     Payment,
     Product,
     StoreSetting,
+    StorefrontOrder,
     User,
 )
 from app.services.accounting_service import (
@@ -33,6 +35,7 @@ from app.services.accounting_service import (
     get_account_by_code,
     post_journal_entry,
 )
+from app.services.gold_service import calculate_jewelry_pricing, to_18k_equivalent
 from app.services.invoice_service import (
     create_invoice,
     generate_invoice_qr_png,
@@ -114,7 +117,13 @@ class InvoiceItemInput(BaseModel):
     sku: Optional[str] = None
     product_name: Optional[str] = None
     weight_gram: Optional[float] = None
+    stone_weight_gram: Optional[float] = None
     purity: Optional[str] = "18K"
+    ojrat_type: Optional[str] = None  # PERCENT, PER_GRAM, FIXED
+    ojrat_value: Optional[float] = None
+    profit_percent: Optional[float] = None
+    gold_rate_18k: Optional[int] = None
+    use_gold_formula: bool = False
     quantity: float = Field(gt=0)
     unit_price: Optional[int] = None
     discount_amount: int = 0
@@ -127,14 +136,44 @@ class InvoiceCreateBody(BaseModel):
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
     warehouse_id: Optional[int] = None
+    gold_rate_18k: Optional[int] = None
+    vat_on_ojrat_only: Optional[bool] = None
+    trade_in_weight_gram: float = 0.0
+    trade_in_purity: str = "18K"
+    trade_in_price_per_gram: int = 0
+    trade_in_amount: int = 0
     discount_amount: int = 0
     apply_tax: bool = False
     tax_rate_percent: float = 0.0
     paid_amount: Optional[int] = None
+    cash_paid: Optional[int] = None
+    card_paid: Optional[int] = None
+    payment_method: str = "CASH"
     payment_account_code: str = "101"
     notes: str = ""
     idempotency_key: Optional[str] = None
     items: List[InvoiceItemInput]
+
+
+class GoldLedgerCreate(BaseModel):
+    movement_type: str  # IN, OUT, PURCHASE, SETTLEMENT
+    gross_weight_gram: float = Field(gt=0)
+    purity: str = "18K"
+    customer_id: Optional[int] = None
+    note: str = ""
+
+
+class GoldCalcReq(BaseModel):
+    weight_gram: float
+    stone_weight_gram: float = 0.0
+    purity: str = "18K"
+    gold_rate_18k: Optional[int] = None
+    ojrat_type: str = "PERCENT"
+    ojrat_value: float = 0.0
+    profit_percent: float = 7.0
+    apply_tax: bool = True
+    tax_rate_percent: Optional[float] = None
+    vat_on_ojrat_only: Optional[bool] = None
 
 
 class VoidInvoiceBody(BaseModel):
@@ -199,6 +238,15 @@ def dashboard_summary(auth: AuthContext = Depends(require_permission("dashboard.
 
     devices = db.query(Device).all()
     recent_logs = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(10).all()
+    store = db.query(StoreSetting).first()
+    inv_gold_weight = round(
+        sum(max(0.0, float(p.weight_gram) - float(p.stone_weight_gram)) * float(p.total_stock) for p in products), 3
+    )
+    vault_18k_balance = round(
+        sum(float(m.equivalent_18k_gram) for m in db.query(GoldLedgerMovement).all()), 3
+    )
+    pending_checks_count = db.query(Check).filter(Check.status == "PENDING").count()
+    pending_orders_count = db.query(StorefrontOrder).filter(StorefrontOrder.status == "NEW").count()
 
     return {
         "jalali_today": to_jalali_date(now),
@@ -216,6 +264,14 @@ def dashboard_summary(auth: AuthContext = Depends(require_permission("dashboard.
             "inventory_value": inventory_value,
             "low_stock_count": len(low_stock_items),
             "low_stock_items": low_stock_items,
+            "total_gold_weight_gram": inv_gold_weight,
+        },
+        "gold": {
+            "gold_rate_18k": int(store.gold_rate_18k) if store else 5500000,
+            "mazaneh_rate": int(store.mazaneh_rate) if store else 23824900,
+            "vault_18k_balance_gram": vault_18k_balance,
+            "pending_checks_count": pending_checks_count,
+            "pending_orders_count": pending_orders_count,
         },
         "invoice_count": invoice_count,
         "sales_chart": chart,
@@ -259,6 +315,7 @@ def list_customers(
             "customer_group": c.customer_group,
             "credit_limit": int(c.credit_limit),
             "balance": int(c.balance),
+            "gold_balance_gram": round(float(c.gold_balance_gram), 3),
             "notes": c.notes,
         }
         for c in rows
@@ -278,7 +335,7 @@ def create_customer(body: CustomerBody, auth: AuthContext = Depends(require_perm
     emit_sync_event(db, "customer", c.id, "UPSERT", {"code": c.code, "full_name": c.full_name}, auth.device_uuid, auth.user.id)
     db.commit()
     db.refresh(c)
-    return {"id": c.id, "code": c.code, "full_name": c.full_name, "balance": int(c.balance)}
+    return {"id": c.id, "code": c.code, "full_name": c.full_name, "balance": int(c.balance), "gold_balance_gram": float(c.gold_balance_gram)}
 
 
 @router.get("/customers/{customer_id}/statement")
@@ -295,7 +352,15 @@ def customer_statement(customer_id: int, auth: AuthContext = Depends(require_per
         .all()
     )
     return {
-        "customer": {"id": c.id, "code": c.code, "full_name": c.full_name, "balance": int(c.balance), "credit_limit": int(c.credit_limit)},
+        "customer": {
+            "id": c.id,
+            "code": c.code,
+            "full_name": c.full_name,
+            "mobile": c.mobile or "",
+            "balance": int(c.balance),
+            "gold_balance_gram": round(float(c.gold_balance_gram), 3),
+            "credit_limit": int(c.credit_limit),
+        },
         "invoices": [{"id": i.id, "invoice_number": i.invoice_number, "jalali_datetime": i.jalali_datetime, "total_amount": int(i.total_amount), "status": i.status} for i in invs],
         "ledger": [
             {
@@ -596,10 +661,18 @@ def _serialize_invoice(inv: Invoice) -> Dict[str, Any]:
         "customer_id": inv.customer_id,
         "customer_snapshot": inv.customer_snapshot,
         "jalali_datetime": inv.jalali_datetime,
+        "gold_rate_18k": int(inv.gold_rate_18k),
+        "trade_in_weight_gram": float(inv.trade_in_weight_gram),
+        "trade_in_purity": inv.trade_in_purity,
+        "trade_in_price_per_gram": int(inv.trade_in_price_per_gram),
+        "trade_in_amount": int(inv.trade_in_amount),
         "subtotal": int(inv.subtotal),
         "discount_amount": int(inv.discount_amount),
         "tax_amount": int(inv.tax_amount),
         "total_amount": int(inv.total_amount),
+        "cash_paid": int(inv.cash_paid),
+        "card_paid": int(inv.card_paid),
+        "payment_method": inv.payment_method,
         "paid_amount": int(inv.paid_amount),
         "remaining_amount": int(inv.remaining_amount),
         "notes": inv.notes,
@@ -617,7 +690,15 @@ def _serialize_invoice(inv: Invoice) -> Dict[str, Any]:
                 "sku": it.sku,
                 "product_name": it.product_name,
                 "weight_gram": it.weight_gram,
+                "stone_weight_gram": it.stone_weight_gram,
                 "purity": it.purity,
+                "ojrat_type": it.ojrat_type,
+                "ojrat_value": it.ojrat_value,
+                "ojrat_amount": int(it.ojrat_amount),
+                "profit_percent": it.profit_percent,
+                "profit_amount": int(it.profit_amount),
+                "gold_base_amount": int(it.gold_base_amount),
+                "tax_amount": int(it.tax_amount),
                 "quantity": it.quantity,
                 "unit_price": int(it.unit_price),
                 "discount_amount": int(it.discount_amount),
@@ -703,6 +784,84 @@ def download_invoice_qr(invoice_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="فاکتور یافت نشد.")
     png = generate_invoice_qr_png(inv.verification_code)
     return Response(content=png, media_type="image/png")
+
+
+# ── Gold Weight Ledger & Live Calculator ──────────────────────────────────────
+@router.post("/gold/calculate")
+def calculate_gold_item_preview(body: GoldCalcReq, auth: AuthContext = Depends(require_permission("invoice.view")), db: Session = Depends(get_db)):
+    store = db.query(StoreSetting).first()
+    rate = int(body.gold_rate_18k or (store.gold_rate_18k if store else 5500000))
+    tax_rate = float(body.tax_rate_percent if body.tax_rate_percent is not None else (store.tax_rate_percent if store else 9.0))
+    vat_ojrat = bool(body.vat_on_ojrat_only if body.vat_on_ojrat_only is not None else (store.vat_on_ojrat_only if store else True))
+    return calculate_jewelry_pricing(
+        weight_gram=body.weight_gram,
+        stone_weight_gram=body.stone_weight_gram,
+        purity=body.purity,
+        gold_rate_18k=rate,
+        ojrat_type=body.ojrat_type,
+        ojrat_value=body.ojrat_value,
+        profit_percent=body.profit_percent,
+        tax_rate_percent=tax_rate,
+        apply_tax=body.apply_tax,
+        vat_on_ojrat_only=vat_ojrat,
+    )
+
+
+@router.get("/gold/ledger")
+def list_gold_ledger(auth: AuthContext = Depends(require_permission("accounting.view")), db: Session = Depends(get_db)):
+    rows = db.query(GoldLedgerMovement).order_by(GoldLedgerMovement.id.desc()).limit(200).all()
+    custs = {c.id: c.full_name for c in db.query(Customer).all()}
+    vault_balance = round(sum(float(m.equivalent_18k_gram) for m in db.query(GoldLedgerMovement).all()), 3)
+    return {
+        "vault_18k_balance_gram": vault_balance,
+        "movements": [
+            {
+                "id": m.id,
+                "movement_type": m.movement_type,
+                "gross_weight_gram": m.gross_weight_gram,
+                "purity": m.purity,
+                "equivalent_18k_gram": m.equivalent_18k_gram,
+                "customer_id": m.customer_id,
+                "customer_name": custs.get(m.customer_id, "") if m.customer_id else "",
+                "jalali_date": m.jalali_date,
+                "note": m.note,
+            }
+            for m in rows
+        ],
+    }
+
+
+@router.post("/gold/ledger", status_code=201)
+def create_gold_ledger_entry(body: GoldLedgerCreate, auth: AuthContext = Depends(require_permission("accounting.write")), db: Session = Depends(get_db)):
+    mt = body.movement_type.upper()
+    if mt not in ("IN", "OUT", "PURCHASE", "SETTLEMENT"):
+        raise HTTPException(status_code=400, detail="نوع حرکت وزنی طلا نامعتبر است.")
+    eq18 = to_18k_equivalent(body.gross_weight_gram, body.purity)
+    signed_eq = eq18 if mt in ("IN", "PURCHASE") else -eq18
+
+    if body.customer_id:
+        cust = db.query(Customer).filter(Customer.id == body.customer_id).first()
+        if not cust:
+            raise HTTPException(status_code=404, detail="مشتری یافت نشد.")
+        # Customer gives gold IN -> reduces customer's gold debt; OUT -> customer owes gold
+        cust.gold_balance_gram = round(float(cust.gold_balance_gram) + (-eq18 if mt in ("IN", "SETTLEMENT") else eq18), 3)
+
+    m = GoldLedgerMovement(
+        movement_type=mt,
+        gross_weight_gram=round(body.gross_weight_gram, 3),
+        purity=body.purity,
+        equivalent_18k_gram=round(signed_eq, 3),
+        customer_id=body.customer_id,
+        jalali_date=to_jalali_date(utcnow()),
+        note=body.note,
+        created_by=auth.user.id,
+    )
+    db.add(m)
+    record_audit(db, "GOLD_LEDGER_ENTRY", "gold_ledger", "", {"mt": mt, "eq18": signed_eq}, auth=auth)
+    db.commit()
+    db.refresh(m)
+    vault_balance = round(sum(float(x.equivalent_18k_gram) for x in db.query(GoldLedgerMovement).all()), 3)
+    return {"id": m.id, "equivalent_18k_gram": m.equivalent_18k_gram, "vault_18k_balance_gram": vault_balance}
 
 
 # PUBLIC Anti-Fraud Server-Side Verification Endpoint
