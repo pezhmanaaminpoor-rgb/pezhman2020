@@ -133,7 +133,7 @@ function Ensure-Python {
     Warn-Log "Python 3.10+ not found on this laptop."
     if (Get-Command winget -ErrorAction SilentlyContinue) {
         Step-Log "Attempting automatic installation of Python 3.12 via winget..."
-        & winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
+        & winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements | Out-Host
         $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
         $py = Find-Python
         if ($py) {
@@ -156,7 +156,7 @@ function Ensure-Repo([string]$Root) {
 
     if (Get-Command git -ErrorAction SilentlyContinue) {
         Step-Log "Cloning ONYX repository from GitHub into $Root ..."
-        & git clone $REPO_URL $Root
+        & git clone $REPO_URL $Root | Out-Host
         if ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $Root "backend\app\main.py"))) {
             Ok-Log "Repository cloned successfully."
             return $Root
@@ -187,7 +187,7 @@ function Setup-BackendEnv([string]$Root, $Py) {
 
     if (-not (Test-Path $venvPython)) {
         Step-Log "Creating isolated Python virtual environment ($venvDir)..."
-        & $Py.Cmd @($Py.Args + @("-m", "venv", $venvDir))
+        & $Py.Cmd @($Py.Args + @("-m", "venv", $venvDir)) | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Failed to create Python virtual environment." }
         Ok-Log "Virtual environment created."
     } else {
@@ -204,7 +204,7 @@ function Setup-BackendEnv([string]$Root, $Py) {
     $verifyCmd = "import fastapi, uvicorn, websockets, sqlalchemy, pydantic, jwt, bcrypt, cryptography, jdatetime, qrcode, PIL, openpyxl, xlrd, reportlab, arabic_reshaper, bidi; print('VERIFIED')"
     $prevErr = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    & $venvPython -c $verifyCmd *> $null
+    $null = & $venvPython -c $verifyCmd 2>&1
     $alreadyOk = ($LASTEXITCODE -eq 0)
     $ErrorActionPreference = $prevErr
 
@@ -261,7 +261,7 @@ function Setup-BackendEnv([string]$Root, $Py) {
                 )
                 $prevErr2 = $ErrorActionPreference
                 $ErrorActionPreference = "Continue"
-                & $venvPython @pipArgs
+                & $venvPython @pipArgs | Out-Host
                 $rc = $LASTEXITCODE
                 $ErrorActionPreference = $prevErr2
 
@@ -634,10 +634,12 @@ function Update-Project([string]$Root) {
 # ── Main Flow ─────────────────────────────────────────────────────────────────
 try {
     Write-Banner
-    $Root = Get-ProjectRoot
-    $Py = Ensure-Python
-    $Root = Ensure-Repo $Root
-    $VenvPython = Setup-BackendEnv -Root $Root -Py $Py
+    $Root = [string](Get-ProjectRoot | Select-Object -Last 1)
+    $Py = Ensure-Python | Select-Object -Last 1
+    $Root = [string](Ensure-Repo $Root | Select-Object -Last 1)
+    Setup-BackendEnv -Root $Root -Py $Py | Out-Null
+    $VenvPython = Join-Path $Root "backend\.venv\Scripts\python.exe"
+    if (-not (Test-Path $VenvPython)) { throw "Virtual environment Python not found at: $VenvPython" }
 
     if ($Action -eq "auto") {
         Start-OnyxServer -Root $Root -VenvPython $VenvPython -PreferredPort $Port
@@ -687,7 +689,8 @@ try {
             "5" { Run-Diagnostics -Root $Root -VenvPython $VenvPython -ServerPort $Port; Read-Host "Press Enter to return to menu..." }
             "6" {
                 Update-Project -Root $Root
-                $VenvPython = Setup-BackendEnv -Root $Root -Py $Py
+                Setup-BackendEnv -Root $Root -Py $Py | Out-Null
+                $VenvPython = Join-Path $Root "backend\.venv\Scripts\python.exe"
                 Read-Host "Press Enter to return to menu..."
             }
             "0" { exit 0 }
