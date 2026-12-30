@@ -200,19 +200,103 @@ function Setup-BackendEnv([string]$Root, $Py) {
         Join-Path $backendDir "requirements.txt"
     }
 
-    Step-Log "Upgrading pip and installing verified packages ($(Split-Path -Leaf $reqFile))..."
-    & $venvPython -m pip install --upgrade pip --quiet
-    & $venvPython -m pip install -r $reqFile
-    if ($LASTEXITCODE -ne 0) {
-        Warn-Log "Primary install reported an issue. Retrying without cache..."
-        & $venvPython -m pip install --no-cache-dir -r $reqFile
-        if ($LASTEXITCODE -ne 0) { throw "Failed to install backend Python dependencies." }
-    }
+    # Fast path: if all required packages are already installed and import cleanly, skip re-downloading
+    $verifyCmd = "import fastapi, uvicorn, websockets, sqlalchemy, pydantic, jwt, bcrypt, cryptography, jdatetime, qrcode, PIL, openpyxl, xlrd, reportlab, arabic_reshaper, bidi; print('VERIFIED')"
+    $prevErr = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & $venvPython -c $verifyCmd *> $null
+    $alreadyOk = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $prevErr
 
-    Step-Log "Verifying core Python module imports..."
-    & $venvPython -c "import fastapi, uvicorn, websockets, sqlalchemy, pydantic, jwt, bcrypt, cryptography, jdatetime, qrcode, PIL, openpyxl, xlrd, reportlab, arabic_reshaper, bidi; print('VERIFIED')" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "One or more core backend modules failed to import." }
-    Ok-Log "All core backend modules verified successfully!"
+    if ($alreadyOk) {
+        Ok-Log "All backend packages are already installed and verified! (Skipping download)"
+    } else {
+        # Auto-detect Windows system HTTP proxy (e.g., v2ray / Nekoray / Clash) if not already in env
+        if (-not $env:HTTPS_PROXY -and -not $env:HTTP_PROXY) {
+            try {
+                $ie = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings" -ErrorAction SilentlyContinue
+                if ($ie -and $ie.ProxyEnable -eq 1 -and $ie.ProxyServer) {
+                    $ps = "$($ie.ProxyServer)".Trim()
+                    if ($ps -match "https=([^;]+)") { $ps = $Matches[1] }
+                    elseif ($ps -match "http=([^;]+)") { $ps = $Matches[1] }
+                    if ($ps -notmatch "^https?://") { $ps = "http://$ps" }
+                    $env:HTTP_PROXY = $ps
+                    $env:HTTPS_PROXY = $ps
+                    Ok-Log "Detected Windows proxy and configured pip to use: $ps"
+                }
+            } catch {}
+        }
+
+        $mirrors = @(
+            @{ Name = "Official PyPI";        Url = "https://pypi.org/simple";                                Host = "pypi.org" },
+            @{ Name = "Aliyun Mirror";        Url = "https://mirrors.aliyun.com/pypi/simple";                 Host = "mirrors.aliyun.com" },
+            @{ Name = "Tsinghua Mirror";      Url = "https://pypi.tuna.tsinghua.edu.cn/simple";               Host = "pypi.tuna.tsinghua.edu.cn" },
+            @{ Name = "Runflare (IR Mirror)"; Url = "https://mirror-pypi.runflare.com/simple";                Host = "mirror-pypi.runflare.com" },
+            @{ Name = "Liara (IR Mirror)";    Url = "https://package-mirror.liara.ir/repository/pypi/simple"; Host = "package-mirror.liara.ir" }
+        )
+
+        $installed = $false
+        while (-not $installed) {
+            foreach ($m in $mirrors) {
+                Step-Log "Testing mirror: $($m.Name) ..."
+                $reachable = $false
+                try {
+                    $probe = Invoke-WebRequest -Uri "$($m.Url)/fastapi/" -Method Get -TimeoutSec 6 -UseBasicParsing -ErrorAction Stop
+                    if ($probe.StatusCode -ge 200 -and $probe.StatusCode -lt 400) { $reachable = $true }
+                } catch {}
+                if (-not $reachable) {
+                    Warn-Log "$($m.Name) is unreachable or too slow. Trying next mirror..."
+                    continue
+                }
+
+                Step-Log "Installing packages from $($m.Name) (timeout=120s, prefer-binary)..."
+                $pipArgs = @(
+                    "-m", "pip", "install",
+                    "--default-timeout=120",
+                    "--retries", "5",
+                    "--prefer-binary",
+                    "--index-url", $m.Url,
+                    "--trusted-host", $m.Host,
+                    "-r", $reqFile
+                )
+                $prevErr2 = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                & $venvPython @pipArgs
+                $rc = $LASTEXITCODE
+                $ErrorActionPreference = $prevErr2
+
+                if ($rc -eq 0) {
+                    Ok-Log "Installed successfully from $($m.Name)!"
+                    $installed = $true
+                    break
+                }
+                Warn-Log "Install from $($m.Name) failed (code $rc). Switching to next mirror..."
+            }
+
+            if (-not $installed) {
+                Err-Log "All PyPI mirrors timed out or failed."
+                Write-Host ""
+                Write-Host "Options to fix internet download:" -ForegroundColor Yellow
+                Write-Host "  - Type a local proxy URL (example: http://127.0.0.1:10809 or http://127.0.0.1:2080)" -ForegroundColor Gray
+                Write-Host "  - Or turn ON/OFF your VPN and press Enter to retry all mirrors" -ForegroundColor Gray
+                Write-Host "  - Or type Q to exit" -ForegroundColor Gray
+                $reply = Read-Host "Proxy URL / Enter to retry / Q to quit"
+                if ($reply -match "^[Qq]$") { throw "Installation cancelled by user (PyPI unreachable)." }
+                if ($reply.Trim()) {
+                    $px = $reply.Trim()
+                    if ($px -notmatch "^https?://") { $px = "http://$px" }
+                    $env:HTTP_PROXY = $px
+                    $env:HTTPS_PROXY = $px
+                    Ok-Log "Using custom proxy: $px"
+                }
+            }
+        }
+
+        Step-Log "Verifying core Python module imports..."
+        & $venvPython -c $verifyCmd | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "One or more core backend modules failed to import." }
+        Ok-Log "All core backend modules verified successfully!"
+    }
 
     # Ensure .env exists (never overwrite user config/secrets!)
     $envPath = Join-Path $backendDir ".env"
